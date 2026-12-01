@@ -315,6 +315,9 @@ export default class FilterPillListComponentController extends ApplicationContro
             Object.keys(rendered).length > 0 && !filtersDiffer && !viewDiffers;
 
         if (!hasState || alreadyRendered || table.frameLoadHandled) {
+            // loadFrame requests the stored query too, so the field must show it
+            // (without one, the field keeps what the server rendered)
+            if (query.length > 0) this.setSearchField(query);
             if (typeof table.loadFrame === "function") {
                 table.loadFrame();
             }
