@@ -241,12 +241,44 @@ export default class CellsController extends ApplicationController {
         cell.classList.add("mensa-table__cell--editing");
         cell.classList.remove("mensa-table__cell--error");
         cell.removeAttribute("title");
-        // A tree's indent and toggle stay before the field
-        const indent = cell.querySelector(".mensa-tree__indent");
-        cell.replaceChildren(...(indent ? [indent, input] : [input]));
+        this.placeEditor(cell, input);
         input.addEventListener("blur", () => this.commit());
         input.focus();
         if (input.select && typed === null && input.type === "text") input.select();
+    }
+
+    // The editor lies over the cell, so the row keeps its height and the
+    // column its width: the cell's content stays, hidden, and the editor takes
+    // its place in the cell's font, its text where the content's was. A
+    // tree's indent and toggle stay visible before it.
+    placeEditor(cell, input) {
+        const style = getComputedStyle(cell);
+        const indent = cell.querySelector(".mensa-tree__indent");
+        const content = document.createElement("span");
+        content.className = "mensa-table__editing-content";
+        [...cell.childNodes].filter((node) => node !== indent).forEach((node) => content.appendChild(node));
+        cell.append(content, input);
+
+        const indented = indent ? Math.max(content.offsetLeft - 4, 0) : 0;
+        Object.assign(input.style, {
+            position: "absolute",
+            top: "0",
+            bottom: "0",
+            left: `${indented}px`,
+            right: "0",
+            width: "auto",
+            height: "100%",
+            margin: "0",
+            boxSizing: "border-box",
+            fontFamily: style.fontFamily,
+            fontSize: style.fontSize,
+            fontWeight: style.fontWeight,
+            lineHeight: style.lineHeight,
+            paddingTop: "0",
+            paddingBottom: "0",
+            paddingLeft: indent ? "4px" : style.paddingLeft,
+            paddingRight: input.tagName === "SELECT" ? "" : style.paddingRight
+        });
     }
 
     editorKeydown(event) {

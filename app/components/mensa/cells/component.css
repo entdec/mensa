@@ -18,8 +18,14 @@
         @apply ring-2 ring-inset ring-primary-500;
     }
 
+    /* The editor lies over the cell, whose content stays (hidden), so the
+       row keeps its height and the column its width */
     td.mensa-table__cell--editing {
-        @apply py-0;
+        position: relative;
+    }
+
+    td.mensa-table__cell--editing .mensa-table__editing-content {
+        visibility: hidden;
     }
 
     td.mensa-table__cell--error {
@@ -28,9 +34,18 @@
 }
 
 .mensa-table__editor {
-    @apply w-full min-w-24 rounded border-0 bg-white dark:bg-gray-800 px-1 py-1 text-sm text-gray-900 dark:text-gray-100 ring-1 ring-inset ring-primary-500 focus:outline-none focus:ring-2;
+    @apply rounded-none border-0 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 shadow-none ring-2 ring-inset ring-primary-500 focus:outline-none focus:ring-2;
+    z-index: 1;
+}
+
+/* A date's, a time's and a select's controls need more room than a narrow
+   column has: they reach over the next cell instead of widening it */
+.mensa-table input[type="date"].mensa-table__editor,
+.mensa-table input[type="time"].mensa-table__editor,
+.mensa-table select.mensa-table__editor {
+    min-width: 10rem;
 }
 
 .mensa-table select.mensa-table__editor {
-    @apply py-1 pl-1 pr-8;
+    @apply pr-8;
 }

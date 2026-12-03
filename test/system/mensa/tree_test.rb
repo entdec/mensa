@@ -36,6 +36,17 @@ class TreeSystemTest < ApplicationSystemTestCase
     assert_selector "td.mensa-table__cell--selected", text: "Petty cash"
   end
 
+  test "editing a cell keeps its row's height and its column's width" do
+    visit accounts_url
+    size = ->(td) { evaluate_script("[arguments[0].closest('tr').offsetHeight, arguments[0].offsetWidth]", td) }
+    td = cell("Savings account", "name")
+    before = size.call(td)
+
+    td.double_click
+    assert_selector "input.mensa-table__editor"
+    assert_equal before, size.call(find("td.mensa-table__cell--editing"))
+  end
+
   test "what doesn't save is shown at the cell" do
     visit accounts_url
     cell("Cash", "name").double_click
