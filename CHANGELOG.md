@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0 (unreleased)
+## 0.11.0 (2026-12-03)
 
 - Trees: `tree parent: :parent_id, position: :position` shows a table's rows
   as a tree, for hierarchies such as accounts and their sub-accounts,
