@@ -46,3 +46,25 @@
 .mensa-table__search-container {
     @apply flex flex-1 min-w-0 items-stretch h-8 rounded-md bg-white dark:bg-gray-800;
 }
+
+/* The rows, and with pane: true something drawn beside them (mensa:rows),
+   which takes the width the rows leave */
+.mensa-table__body {
+    @apply block;
+}
+
+.mensa-table__body--with-pane {
+    @apply flex items-stretch;
+
+    > .mensa-table__rows {
+        @apply flex-none max-w-[60%] overflow-x-auto;
+    }
+
+    > .mensa-table__rows table {
+        @apply w-auto;
+    }
+
+    > .mensa-table__pane {
+        @apply relative min-w-0 flex-1 border-l border-gray-200 dark:border-gray-600;
+    }
+}

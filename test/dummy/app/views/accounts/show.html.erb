@@ -1,0 +1,5 @@
+<div class="rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+  <h1 class="text-lg font-semibold"><%= @account.code %> <%= @account.name %></h1>
+  <p class="text-sm text-gray-500"><%= @account.kind&.humanize %>, <%= @account.balance %></p>
+  <p class="mt-4"><%= link_to "Back", accounts_path, class: "text-blue-500 hover:underline" %></p>
+</div>

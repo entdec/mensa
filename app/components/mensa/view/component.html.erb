@@ -1,4 +1,5 @@
 <div data-mensa-table-target="view"
+     <%= tag.attributes(data: {mensa_select_id: table.select_id, mensa_edit: (table.edit_selected ? "first" : nil)}) %>
      data-group-by="<%= table.group_column&.name %>"
      data-aggregates="<%= table.current_aggregates.to_json %>">
   <div class="overflow-y-auto relative"
@@ -34,11 +35,8 @@
         </div>
       </div>
     <% end %>
-    <table class="w-full"
-           <% if table.grouped? %>
-             data-controller="mensa-groups"
-             data-mensa-groups-column-value="<%= table.group_column.name %>"
-           <% end %>>
+    <table class="w-full<%= " mensa-table--tree" if table.tree? %><%= " mensa-table--keyboard" if table.keyboard? %>"
+           <%= tag.attributes(table_attributes) %>>
       <% if table.show_header? %>
         <thead>
           <tr>

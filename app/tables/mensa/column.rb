@@ -111,7 +111,62 @@ module Mensa
     # Columns with SQL are sortable unless `sortable false`, others only with
     # an explicit `sortable true`
     def sortable?
+      # A tree's order is its tree's
+      return false if table.tree?
+
       config[:sortable].nil? ? sql? : !!config[:sortable]
+    end
+
+    # Whether its cells are edited in place (`editable`), saved by the table's
+    # `update`
+    def editable?
+      config[:editable].present? && config[:editable] != false && table.update_block.present?
+    end
+
+    # Whether the record's cell may be edited
+    def editable_for?(record)
+      return false unless editable?
+
+      show = editable_config[:show]
+      (show.nil? || show.call(record)) ? true : false
+    end
+
+    # The input it's edited with: :text, :number, :date, :time or :select
+    def edit_as
+      as = editable_config[:as]
+      return as.to_sym if as.present?
+      return :select if editable_config[:collection].present?
+
+      case type
+      when :integer, :decimal, :float, :bigint then :number
+      when :date then :date
+      when :time then :time
+      else :text
+      end
+    end
+
+    # A select's options, as [[label, value], …]
+    def edit_collection
+      collection = editable_config[:collection]
+      collection = collection.call if collection.respond_to?(:call)
+      Array(collection).map { |option| option.is_a?(Array) ? [option.first.to_s, option.last.to_s] : [option.to_s, option.to_s] }
+    end
+
+    # The value put in the input for the record, given the one shown
+    def edit_value(record, shown)
+      value = editable_config[:value]
+      value = value.call(record) if value.respond_to?(:call)
+      value = shown if value.nil?
+
+      case value
+      when Date then value.iso8601
+      when Time, DateTime, ActiveSupport::TimeWithZone then (edit_as == :time) ? value.strftime("%H:%M") : value.to_date.iso8601
+      else value.to_s
+      end
+    end
+
+    def editable_config
+      config[:editable].is_a?(Hash) ? config[:editable] : {}
     end
 
     # Returns true if the column supports filtering: columns with SQL unless

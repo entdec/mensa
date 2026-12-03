@@ -1,0 +1,35 @@
+<div class="max-w rounded-lg overflow-hidden bg-white shadow-lg dark:bg-gray-800 dark:shadow-none">
+  <div class="bg-white border-b-2 border-neutral-100 px-6 py-3 text-gray-900 dark:border-white/10 dark:bg-gray-800 dark:text-gray-100">
+    Chart of accounts
+    <span class="ml-2 text-xs text-gray-500 dark:text-gray-400">
+      Click a cell, then: arrows to move, Enter or typing to edit, Tab / Shift+Tab to indent or outdent,
+      Alt+Shift+↑/↓ to move an account, Ctrl+Enter for a new one below, Ctrl+Delete to delete one without sub-accounts
+    </span>
+  </div>
+  <%# The pane shows each account's balance as a bar beside its row, from the mensa:rows event %>
+  <%= table :accounts, pane: true %>
+</div>
+
+<%= javascript_tag nonce: true, type: "module" do %>
+  document.addEventListener("mensa:rows", (event) => {
+    if (event.detail.table !== "accounts") return;
+    const pane = event.target.querySelector(".mensa-table__pane");
+    if (!pane) return;
+
+    const balances = {};
+    event.target.querySelectorAll("tbody tr[data-mensa-id]").forEach((row) => {
+      const cell = row.querySelector('td[data-mensa-column="balance"]');
+      balances[row.dataset.mensaId] = parseFloat((cell?.textContent || "0").replace(/[^0-9.-]/g, "")) || 0;
+    });
+    const largest = Math.max(1, ...Object.values(balances).map(Math.abs));
+
+    pane.replaceChildren(...event.detail.rows.filter((row) => !row.hidden).map((row) => {
+      const bar = document.createElement("div");
+      const width = (Math.abs(balances[row.id]) / largest) * 90;
+      bar.style.cssText = `position:absolute; left:8px; top:${row.top + row.height / 4}px; height:${row.height / 2}px; width:${width}%; border-radius:4px; opacity:${1 - row.depth * 0.2}`;
+      bar.className = balances[row.id] < 0 ? "bg-red-400" : "bg-primary-400";
+      bar.title = balances[row.id];
+      return bar;
+    }));
+  });
+<% end %>

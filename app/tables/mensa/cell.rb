@@ -36,9 +36,46 @@ module Mensa
     def render(format)
       content = render_content(format)
       return content unless format.to_sym == :html
-      return content if td?(content)
 
-      content_tag(:td, content)
+      attributes = td_attributes
+      prefix = tree_prefix
+      return content_tag(:td, safe_join([prefix, content].compact), **attributes) unless td?(content)
+      return content if attributes.empty? && prefix.nil?
+
+      merge_into_td(content, attributes, prefix)
+    end
+
+    # The td's attributes: its column, and for a cell that may be edited how
+    def td_attributes
+      return {} unless row
+
+      attributes = {}
+      attributes[:data] = {mensa_column: column.name} if row.table.keyboard?
+      if column.editable_for?(row.record)
+        attributes[:class] = "mensa-table__cell--editable"
+        attributes[:data].merge!(
+          mensa_editable: true,
+          mensa_edit_as: column.edit_as,
+          mensa_edit_value: column.edit_value(row.record, value)
+        )
+        attributes[:data][:mensa_edit_collection] = column.edit_collection.to_json if column.edit_as == :select
+      end
+      attributes
+    end
+
+    # In a tree's first column: indented by its depth, with a button to fold
+    # its children
+    def tree_prefix
+      return unless row&.table&.tree? && row.table.display_columns.first == column
+
+      toggle = if row.children?
+        content_tag(:button, content_tag(:i, "", class: Mensa.config.icons[:tree_toggle] || "fa-solid fa-chevron-down"),
+          type: "button", class: "mensa-tree__toggle", aria: {expanded: true, label: I18n.t("mensa.tree.toggle")},
+          data: {action: "click->mensa-tree#toggle"})
+      else
+        content_tag(:span, "", class: "mensa-tree__leaf")
+      end
+      content_tag(:span, toggle, class: "mensa-tree__indent", style: "--mensa-tree-depth: #{row.depth}")
     end
 
     private
@@ -46,6 +83,18 @@ module Mensa
     # Only HTML-safe output counts, so plain strings are still escaped.
     def td?(content)
       content.html_safe? && content.to_s.lstrip.match?(/\A<td[\s>]/i)
+    end
+
+    # A render block's own td, with the cell's attributes and prefix added
+    def merge_into_td(content, attributes, prefix)
+      fragment = Nokogiri::HTML::DocumentFragment.parse(content.to_s)
+      td = fragment.at_css("td")
+      return content unless td
+
+      attributes.fetch(:data, {}).each { |key, val| td["data-#{key.to_s.dasherize}"] = val.to_s }
+      td["class"] = [td["class"], attributes[:class]].compact.join(" ") if attributes[:class]
+      td.prepend_child(Nokogiri::HTML::DocumentFragment.parse(prefix.to_s)) if prefix
+      fragment.to_html.html_safe
     end
 
     def render_content(format)

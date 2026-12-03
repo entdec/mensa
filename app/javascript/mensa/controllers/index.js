@@ -39,6 +39,12 @@ application.register("mensa-group-by", GroupByComponentController);
 import GroupHeaderComponentController from "mensa/components/group_header/component_controller";
 application.register("mensa-groups", GroupHeaderComponentController);
 
+import TreeComponentController from "mensa/components/tree/component_controller";
+application.register("mensa-tree", TreeComponentController);
+
+import CellsComponentController from "mensa/components/cells/component_controller";
+application.register("mensa-cells", CellsComponentController);
+
 import CopyableComponentController from "mensa/components/copyable/component_controller";
 application.register("mensa-copyable", CopyableComponentController);
 

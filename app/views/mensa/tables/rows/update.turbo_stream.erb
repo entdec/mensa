@@ -1,0 +1,3 @@
+<%= turbo_stream.update @table.table_id do %>
+  <%= render Mensa::View::Component.new(@table) %>
+<% end %>

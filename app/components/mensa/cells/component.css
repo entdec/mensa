@@ -1,0 +1,47 @@
+/* A table with a selected cell (editable cells or commands) */
+.mensa-table table.mensa-table--keyboard {
+    @apply outline-none;
+
+    td[data-mensa-column] {
+        @apply outline-none;
+    }
+
+    td.mensa-table__cell--editable {
+        @apply cursor-text;
+    }
+
+    td.mensa-table__cell--selected {
+        @apply ring-2 ring-inset ring-primary-500;
+    }
+
+    /* The editor lies over the cell, whose content stays (hidden), so the
+       row keeps its height and the column its width */
+    td.mensa-table__cell--editing {
+        position: relative;
+    }
+
+    td.mensa-table__cell--editing .mensa-table__editing-content {
+        visibility: hidden;
+    }
+
+    td.mensa-table__cell--error {
+        @apply ring-2 ring-inset ring-red-500;
+    }
+}
+
+.mensa-table__editor {
+    @apply rounded-none border-0 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 shadow-none ring-2 ring-inset ring-primary-500 focus:outline-none focus:ring-2;
+    z-index: 1;
+}
+
+/* A date's, a time's and a select's controls need more room than a narrow
+   column has: they reach over the next cell instead of widening it */
+.mensa-table input[type="date"].mensa-table__editor,
+.mensa-table input[type="time"].mensa-table__editor,
+.mensa-table select.mensa-table__editor {
+    min-width: 10rem;
+}
+
+.mensa-table select.mensa-table__editor {
+    @apply pr-8;
+}

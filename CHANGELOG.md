@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.11.0 (unreleased)
+
+- Trees: `tree parent: :parent_id, position: :position` shows a table's rows
+  as a tree, for hierarchies such as accounts and their sub-accounts,
+  categories or an org chart. Rows come depth first, siblings by their
+  position; the first column is indented with a toggle that folds a row's
+  children, remembered per table. A search or filter shows the rows that
+  match and their ancestors, these dimmed. A page is whole top-level
+  subtrees, up to `tree_page_size` rows (200). A tree isn't sorted by its
+  columns or grouped.
+- Editing in cells: `editable` on a column and the table's `update` edit a
+  cell in place, as text, a number, a date, a time or a select, saved by
+  `PATCH /tables/:table_id/rows/:id`, after which the rows are rendered
+  again. What doesn't save is shown at the cell.
+- Keyboard commands: `command :name do key "Tab"; process { … } end` does
+  something to the selected row (indenting it, moving it, adding one below),
+  by `POST /tables/:table_id/commands/:name/:record_id`, and selects the row
+  it gives, editing it with `edit true`.
+- A table with editable cells or commands has a selected cell, moved with
+  the arrows, Home and End; Enter, F2 or typing edits it, Tab and Shift+Tab
+  go on to the next or previous editable cell.
+- `table :name, pane: true` leaves room beside the rows, and the
+  `mensa:rows` event tells where each row is, to draw against them (a
+  timeline, bars).
+- Rows have `data-mensa-id`.
+
 ## 0.10.1
 
 - The export dialog names a table by its model's name in the plural

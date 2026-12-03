@@ -8,6 +8,9 @@ module Mensa
 
     attr_writer :original_view_context
     attr_accessor :component, :name, :table_view, :request
+    # The row to select when the rows are rendered again (after an edit or a
+    # command), and whether to start editing it
+    attr_accessor :select_id, :edit_selected
 
     config_reader :params
     config_reader :model
@@ -129,6 +132,40 @@ module Mensa
 
     def actions?
       config[:actions].present?
+    end
+
+    # The block saving a value edited in a cell (`update`)
+    def update_block
+      config[:update]
+    end
+
+    # Saves the value edited in the column's cell of the record: true, or the
+    # errors as an array
+    def update_cell(record, column, value, view_context = nil)
+      args = [record, column.name, value]
+      result = view_context ? view_context.instance_exec(*args, &update_block) : update_block.call(*args)
+      return true if result == true
+
+      errors = Array(result).flatten.compact_blank.map(&:to_s)
+      errors.presence || [I18n.t("mensa.editing.not_saved")]
+    end
+
+    def editable?
+      display_columns.any?(&:editable?)
+    end
+
+    def commands
+      @commands ||= (config[:commands] || {}).map { |name, command_config| Mensa::Command.new(name, config: command_config, table: self) }
+    end
+
+    def commands?
+      commands.any?
+    end
+
+    # Whether it has a selected cell, moved with the keyboard: with editable
+    # cells or commands
+    def keyboard?
+      editable? || commands?
     end
 
     def actions
