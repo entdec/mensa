@@ -17,6 +17,13 @@ export default class CellsController extends ApplicationController {
 
     connect() {
         super.connect();
+        // The row the server says to select (after a command), and to edit
+        const view = this.element.closest("[data-mensa-table-target='view']");
+        const host = this.host;
+        if (view && host && view.dataset.mensaSelectId) {
+            host.dataset.mensaSelectedId = view.dataset.mensaSelectId;
+            if (view.dataset.mensaEdit) host.dataset.mensaEdit = view.dataset.mensaEdit;
+        }
         this.restore();
     }
 
@@ -67,7 +74,8 @@ export default class CellsController extends ApplicationController {
     // After a render: the row and column kept, and editing when asked
     restore() {
         const host = this.host;
-        if (!host || !host.dataset.mensaSelectedId) return;
+        // Not while editing: that's where the user is
+        if (!host || !host.dataset.mensaSelectedId || this.editor) return;
 
         const row = this.element.querySelector(`tbody tr[data-mensa-id="${CSS.escape(host.dataset.mensaSelectedId)}"]`);
         if (!row) return;
@@ -349,14 +357,8 @@ export default class CellsController extends ApplicationController {
                 contentType: "application/json",
                 responseKind: "turbo-stream",
             });
-            const host = this.host;
-            if (response.ok && host) {
-                const selected = response.headers.get("X-Mensa-Select");
-                if (selected) host.dataset.mensaSelectedId = selected;
-                if (response.headers.get("X-Mensa-Edit")) host.dataset.mensaEdit = "first";
-                // The rows are rendered again by now, or about to be
-                requestAnimationFrame(() => this.host?.querySelector("[data-controller~='mensa-cells']")?.["mensa-cells"]?.restore());
-            }
+            // The rows are rendered again, with the row to select
+            await response;
         } finally {
             this.running = false;
         }

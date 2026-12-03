@@ -17,6 +17,7 @@ module Mensa
         result = @table.update_cell(record, column, params[:value], helpers)
         if result == true
           response.headers["X-Mensa-Select"] = record.id.to_s
+          @table.select_id = record.id
           render "mensa/tables/rows/update", formats: :turbo_stream
         else
           render json: {errors: result}, status: :unprocessable_content

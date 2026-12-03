@@ -15,8 +15,14 @@ module Mensa
         return head :not_found unless command && record && command.show?(record)
 
         selected = command.perform(record, helpers)
-        response.headers["X-Mensa-Select"] = selected.id.to_s if selected.respond_to?(:id) && selected.persisted?
-        response.headers["X-Mensa-Edit"] = "true" if command.edit?
+        if selected.respond_to?(:id) && selected.persisted?
+          response.headers["X-Mensa-Select"] = selected.id.to_s
+          @table.select_id = selected.id
+        end
+        if command.edit?
+          response.headers["X-Mensa-Edit"] = "true"
+          @table.edit_selected = true
+        end
         render "mensa/tables/rows/update", formats: :turbo_stream
       end
     end

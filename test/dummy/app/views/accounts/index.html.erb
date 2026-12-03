@@ -19,7 +19,7 @@
     const balances = {};
     event.target.querySelectorAll("tbody tr[data-mensa-id]").forEach((row) => {
       const cell = row.querySelector('td[data-mensa-column="balance"]');
-      balances[row.dataset.mensaId] = parseFloat(cell?.dataset.mensaEditValue || "0") || 0;
+      balances[row.dataset.mensaId] = parseFloat((cell?.textContent || "0").replace(/[^0-9.-]/g, "")) || 0;
     });
     const largest = Math.max(1, ...Object.values(balances).map(Math.abs));
 

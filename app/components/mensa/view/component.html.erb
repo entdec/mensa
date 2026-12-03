@@ -1,4 +1,5 @@
 <div data-mensa-table-target="view"
+     <%= tag.attributes(data: {mensa_select_id: table.select_id, mensa_edit: (table.edit_selected ? "first" : nil)}) %>
      data-group-by="<%= table.group_column&.name %>"
      data-aggregates="<%= table.current_aggregates.to_json %>">
   <div class="overflow-y-auto relative"

@@ -8,6 +8,9 @@ module Mensa
 
     attr_writer :original_view_context
     attr_accessor :component, :name, :table_view, :request
+    # The row to select when the rows are rendered again (after an edit or a
+    # command), and whether to start editing it
+    attr_accessor :select_id, :edit_selected
 
     config_reader :params
     config_reader :model
