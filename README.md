@@ -24,6 +24,9 @@ Features:
 - [X] Exports can be scheduled to run recurring (daily/weekly/monthly/quarterly/bi-yearly/yearly)
       You will have to bring your own mailer, see configuration for details.
 - [X] Grouping rows by a column, with collapsible groups and count/sum/min/max per group
+- [X] Trees of rows, folding and paged by whole branches
+- [X] Editing in cells, and keyboard commands on the selected row
+- [X] A pane beside the rows, to draw against them
 
 ## Usage
 
@@ -362,6 +365,132 @@ Both need an SQL attribute: a database column, or an `attribute` expression. Row
 sorted by the group column first (in the direction it is sorted, ascending otherwise),
 then by the chosen order. Counts and aggregates are calculated with SQL `GROUP BY` over
 all filtered rows, so they cover the whole group, also when it continues on the next page.
+
+### Trees
+
+Rows that make a hierarchy, such as accounts and their sub-accounts,
+categories, or an org chart, can be shown as a tree: give the table the column
+that points to a row's parent, and optionally the one that orders siblings
+(else they're ordered by primary key).
+
+```ruby
+class AccountsTable < ApplicationTable
+  tree parent: :parent_id, position: :position
+
+  column(:name)
+  column(:code)
+end
+```
+
+Rows come depth first, each right after its parent. The first column is
+indented by the row's depth, with a toggle to fold a row's children away;
+what's folded is remembered in the browser per table. A search or filter shows
+the rows that match and their ancestors, so a match is never out of context;
+the ancestors that don't match themselves are dimmed
+(`mensa-table__row--context`). A tree is in its own order, so its columns
+aren't sortable, and it isn't grouped.
+
+A page holds whole top-level subtrees, as many as fit in `tree_page_size` rows
+(200), so a branch is never split over pages. A top-level subtree larger than
+that is a page of its own; it isn't split further by its children.
+
+Each row is placed by one recursive query over the table's scope, which gives
+it its depth (`row.depth`), whether it has children shown (`row.children?`) and
+whether it's there only for a match below it (`row.context?`). A row whose
+parent isn't in the scope is at the top.
+
+### Editing in cells
+
+A column's cells can be edited in place. Mark the column `editable`, and give
+the table an `update` block that saves a value: it gets the record, the
+column's name and the value, and returns true, or the errors (a string or an
+array) to show at the cell.
+
+```ruby
+column(:name) do
+  editable true
+end
+
+column(:kind) do
+  editable do
+    as :select                              # :text, :number, :date, :time or :select
+    collection { Account.kinds }            # a select's [[label, value], ...]
+    show ->(account) { !account.locked? }   # which records' cells may be edited
+    value { |account| account.kind }        # the input's value, when it isn't the one shown
+  end
+end
+
+update do |account, column, value|
+  account.update(column => value) || account.errors.full_messages
+end
+```
+
+The input is chosen by the column's type when `as` isn't given. Mensa saves
+with `PATCH /tables/:table_id/rows/:id` (`column`, `value` and the table's
+state), finding the record through the table's scope and only for a cell that
+may be edited, then renders the rows again, as a change may change other rows
+too. The `update` block runs in a view context; authorize in it as you would in
+a controller.
+
+### Keyboard commands
+
+A table with editable cells or commands has a selected cell. Clicking a cell
+selects it (an editable one isn't followed as the row's link); the arrows,
+Home and End move it; Enter, F2 or typing edits it; while editing, Enter saves,
+Escape cancels, and Tab and Shift+Tab save and go on to the next or previous
+editable cell.
+
+A command does something to the selected row with a key, such as moving rows
+in a hierarchy:
+
+```ruby
+command :indent do
+  key "Tab"
+  process { |account| account.indent! }
+end
+
+command :move_up do
+  key "Alt+Shift+ArrowUp"
+  show ->(account) { account.position.positive? }
+  process { |account| account.move_up! }
+end
+
+command :add_below do
+  key "Ctrl+Enter"
+  edit true          # edit the selected row's first editable cell afterwards
+  process { |account| account.add_below! }   # returns the row to select
+end
+```
+
+A key is its modifiers (`Ctrl`, which is also Cmd on macOS, `Alt`, `Shift`)
+and the key's name as the browser gives it (`Tab`, `Enter`, `Delete`,
+`ArrowUp`, `a`). A command's key wins over Mensa's own keys, but not while a
+cell is edited. Mensa runs it with `POST /tables/:table_id/commands/:name/:record_id`,
+finding the record through the table's scope and only when `show` allows it,
+then renders the rows again with the row `process` returns selected (the
+record itself when it returns something else). `process` runs in a view
+context.
+
+### A pane beside the rows
+
+`table :accounts, pane: true` leaves room to the right of the rows, for
+something drawn against them, such as bars or a timeline. The rows keep their
+width and the pane (`.mensa-table__pane`) takes the rest; both scroll with the
+page. After the rows are rendered, folded or resized, the table's element sends
+`mensa:rows`:
+
+```js
+document.addEventListener("mensa:rows", (event) => {
+  const { table, rows, headerHeight } = event.detail
+  // rows: [{ id, top, height, depth, hidden }], top in pixels from the top of
+  // the rows' table, header included; a hidden (folded) row has top null
+  const pane = event.target.querySelector(".mensa-table__pane")
+})
+```
+
+Each row's `tr` has `data-mensa-id`, and in a tree `data-mensa-depth`.
+
+The dummy app's chart of accounts (`/accounts`) shows all of these together.
 
 ### Fast
 
