@@ -523,3 +523,49 @@ Mensa::TableView.find_or_create_by!(table_name: "customers", name: "German") do 
   table.description = "Customers from Germany"
   table.config = {filters: {country: {value: "DE"}}}
 end
+
+# A chart of accounts, a few levels deep, for the tree table (/accounts)
+def seed_accounts(rows, parent = nil)
+  rows.each_with_index do |(code, name, kind, balance, children), index|
+    account = Account.find_or_create_by!(code: code) do |a|
+      a.name = name
+      a.kind = kind
+      a.balance = balance
+      a.opened_on = Date.new(2020, 1, 1) + (index * 37)
+      a.parent = parent
+      a.position = index
+    end
+    seed_accounts(children || [], account)
+  end
+end
+
+seed_accounts([
+  ["1", "Assets", "assets", 182_500, [
+    ["10", "Current assets", "assets", 62_500, [
+      ["100", "Cash", "assets", 2_500],
+      ["110", "Bank", "assets", 45_000, [
+        ["1101", "Current account", "assets", 30_000],
+        ["1102", "Savings account", "assets", 15_000]
+      ]],
+      ["130", "Receivables", "assets", 15_000]
+    ]],
+    ["20", "Fixed assets", "assets", 120_000, [
+      ["200", "Buildings", "assets", 100_000],
+      ["210", "Equipment", "assets", 20_000]
+    ]]
+  ]],
+  ["3", "Liabilities", "liabilities", -80_000, [
+    ["300", "Loans", "liabilities", -70_000],
+    ["310", "Payables", "liabilities", -10_000]
+  ]],
+  ["4", "Equity", "equity", -102_500],
+  ["8", "Income", "income", -40_000, [
+    ["800", "Sales", "income", -35_000],
+    ["810", "Other income", "income", -5_000]
+  ]],
+  ["9", "Expenses", "expenses", 40_000, [
+    ["900", "Wages", "expenses", 25_000],
+    ["910", "Rent", "expenses", 10_000],
+    ["920", "Office", "expenses", 5_000]
+  ]]
+])

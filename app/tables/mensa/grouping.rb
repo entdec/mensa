@@ -16,7 +16,8 @@ module Mensa
 
       name = current_group_by
       col = column(name) if name.present?
-      @group_column = (col if col&.groupable? && scope.is_a?(ActiveRecord::Relation))
+      # A tree's rows are in the tree's order, not grouped
+      @group_column = (col if col&.groupable? && scope.is_a?(ActiveRecord::Relation) && !tree?)
     end
 
     def grouped?

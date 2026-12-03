@@ -3,6 +3,7 @@
 @import "../../../components/mensa/add_filter/component.css";
 @import "../../../components/mensa/column_customizer/component.css";
 @import "../../../components/mensa/cell/component.css";
+@import "../../../components/mensa/cells/component.css";
 @import "../../../components/mensa/control_bar/component.css";
 @import "../../../components/mensa/empty_state/component.css";
 @import "../../../components/mensa/filter_pill/component.css";
@@ -14,5 +15,6 @@
 @import "../../../components/mensa/search/component.css";
 @import "../../../components/mensa/table/component.css";
 @import "../../../components/mensa/table_row/component.css";
+@import "../../../components/mensa/tree/component.css";
 @import "../../../components/mensa/view/component.css";
 @import "../../../components/mensa/views/component.css";

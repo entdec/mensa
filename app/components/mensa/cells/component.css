@@ -1,0 +1,36 @@
+/* A table with a selected cell (editable cells or commands) */
+.mensa-table table.mensa-table--keyboard {
+    @apply outline-none;
+
+    td[data-mensa-column] {
+        @apply outline-none;
+    }
+
+    td.mensa-table__cell--editable {
+        @apply cursor-text;
+    }
+
+    tr.mensa-table__row--selected td {
+        @apply bg-gray-50 dark:bg-gray-700/50;
+    }
+
+    td.mensa-table__cell--selected {
+        @apply ring-2 ring-inset ring-primary-500;
+    }
+
+    td.mensa-table__cell--editing {
+        @apply py-0;
+    }
+
+    td.mensa-table__cell--error {
+        @apply ring-2 ring-inset ring-red-500;
+    }
+}
+
+.mensa-table__editor {
+    @apply w-full min-w-24 rounded border-0 bg-white dark:bg-gray-800 px-1 py-1 text-sm text-gray-900 dark:text-gray-100 ring-1 ring-inset ring-primary-500 focus:outline-none focus:ring-2;
+}
+
+.mensa-table select.mensa-table__editor {
+    @apply py-1 pl-1 pr-8;
+}

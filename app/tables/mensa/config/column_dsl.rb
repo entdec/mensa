@@ -27,6 +27,9 @@ module Mensa::Config
     option :aggregates, default: []
     option :render, dsl: Mensa::Config::RenderDsl
     option :filter, dsl: Mensa::Config::FilterDsl
+    # Edited in its cell: `editable true`, or with a block, see EditableDsl.
+    # The table's `update` saves it
+    option :editable, dsl: Mensa::Config::EditableDsl
 
     #   aggregates :sum, :min, :max
     def aggregates(*functions)

@@ -140,6 +140,10 @@ en:
       format_plain: Plain CSV file
       cancel: Cancel
       submit: Export
+    tree:
+      toggle: Fold or unfold
+    editing:
+      not_saved: Couldn't save this
     paging:
       info: Displaying %{model} %{from}-%{to} of %{count}
     empty_state:

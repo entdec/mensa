@@ -19,6 +19,7 @@ export default class TableComponentController extends ApplicationController {
         "saveSimple",
         "saveSplit",
         "eyeButton",
+        "pane",
     ];
     static outlets = ["mensa-filter-pill-list", "mensa-column-customizer"];
     static values = {
@@ -28,6 +29,7 @@ export default class TableComponentController extends ApplicationController {
         viewsUrl: String,
         exportsUrl: String,
         storageKey: String,
+        name: String,
     };
 
     connect() {
@@ -35,6 +37,14 @@ export default class TableComponentController extends ApplicationController {
 
         this.frameLoadFallback = setTimeout(() => this.loadFrame(), 100);
         this.scrollLeft = 0;
+
+        // The rows' places, for what's drawn against them (mensa:rows)
+        this.layoutHandler = () => this.scheduleRowsEvent();
+        this.element.addEventListener("mensa:layout", this.layoutHandler);
+        if (typeof ResizeObserver === "function" && this.hasTurboFrameTarget) {
+            this.resizeObserver = new ResizeObserver(() => this.scheduleRowsEvent());
+            this.resizeObserver.observe(this.turboFrameTarget);
+        }
     }
 
     disconnect() {
@@ -42,6 +52,47 @@ export default class TableComponentController extends ApplicationController {
             clearTimeout(this.frameLoadFallback);
             this.frameLoadFallback = null;
         }
+        this.element.removeEventListener("mensa:layout", this.layoutHandler);
+        this.resizeObserver?.disconnect();
+    }
+
+    // --- The rows' places (mensa:rows) ---
+
+    scheduleRowsEvent() {
+        if (this.rowsEventFrame) return;
+        this.rowsEventFrame = requestAnimationFrame(() => {
+            this.rowsEventFrame = null;
+            this.dispatchRowsEvent();
+        });
+    }
+
+    // Tells what's beside the rows (a pane) where each row is: its id, top
+    // and height in pixels from the top of the rows' table (its header
+    // included), its depth in a tree, and whether it's hidden (folded away)
+    dispatchRowsEvent() {
+        if (!this.hasTurboFrameTarget) return;
+        const table = this.turboFrameTarget.querySelector("table");
+        if (!table) return;
+
+        const origin = table.getBoundingClientRect().top;
+        const header = table.querySelector("thead");
+        const rows = Array.from(table.querySelectorAll("tbody tr[data-mensa-id]")).map((row) => {
+            const rect = row.getBoundingClientRect();
+            const hidden = row.classList.contains("hidden") || row.offsetParent === null;
+            return {
+                id: row.dataset.mensaId,
+                top: hidden ? null : rect.top - origin,
+                height: hidden ? 0 : rect.height,
+                depth: parseInt(row.dataset.mensaDepth || "0", 10),
+                hidden,
+            };
+        });
+
+        this.triggerEvent(this.element, "mensa:rows", {
+            table: this.nameValue,
+            rows,
+            headerHeight: header ? header.getBoundingClientRect().height : 0,
+        });
     }
 
     saveDropdownOutsideHandler(event) {
@@ -383,6 +434,7 @@ export default class TableComponentController extends ApplicationController {
     // The rendered view carries the grouping the server applied, keep the
     // group-by popover in sync with it (e.g. after selecting a view).
     viewTargetConnected(element) {
+        this.scheduleRowsEvent();
         let aggregates = {};
         try {
             aggregates = JSON.parse(element.dataset.aggregates || "{}");

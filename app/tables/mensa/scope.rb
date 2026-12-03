@@ -6,6 +6,7 @@ module Mensa
     extend ActiveSupport::Concern
     include Search
     include Grouping
+    include Tree
 
     included do
     end
@@ -29,6 +30,9 @@ module Mensa
     def ordered_scope
       return @ordered_scope if @ordered_scope
 
+      # A tree's rows are its scope's, matching or above what matches
+      return @ordered_scope = tree_ordered_scope if tree?
+
       # Builds the search order clause too, so do this first
       relation = filtered_scope
 
@@ -51,16 +55,21 @@ module Mensa
       @selected_scope = ordered_scope
       @selected_scope = @selected_scope.select((id_column? ? [:id] : []) + columns.filter_map(&:attribute))
       @selected_scope = @selected_scope.select(group_select) if grouped?
+      @selected_scope = @selected_scope.select(*tree_selects) if tree?
 
       @selected_scope
     end
 
     def paged_scope
+      return tree_paged_scope if tree?
+
       pagy_object
       @records
     end
 
     def pagy_details
+      return tree_paging if tree?
+
       pagy_object
       @pagy_details
     end

@@ -1,0 +1,61 @@
+# A chart of accounts: Assets (Cash, Bank (Current, Savings)), Liabilities (Loans), Equity
+assets:
+  name: Assets
+  code: "1"
+  kind: assets
+  position: 0
+  balance: 50000
+
+cash:
+  name: Cash
+  code: "100"
+  kind: assets
+  parent: assets
+  position: 0
+  balance: 2500
+
+bank:
+  name: Bank
+  code: "110"
+  kind: assets
+  parent: assets
+  position: 1
+  balance: 47500
+
+current_account:
+  name: Current account
+  code: "1101"
+  kind: assets
+  parent: bank
+  position: 0
+  balance: 30000
+
+savings_account:
+  name: Savings account
+  code: "1102"
+  kind: assets
+  parent: bank
+  position: 1
+  balance: 17500
+
+liabilities:
+  name: Liabilities
+  code: "3"
+  kind: liabilities
+  position: 1
+  balance: -70000
+
+loans:
+  name: Loans
+  code: "300"
+  kind: liabilities
+  parent: liabilities
+  position: 0
+  balance: -70000
+
+equity:
+  name: Equity
+  code: "4"
+  kind: equity
+  position: 2
+  balance: 20000

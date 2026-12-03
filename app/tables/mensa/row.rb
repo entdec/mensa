@@ -25,6 +25,25 @@ module Mensa
       record[Mensa::Grouping::GROUP_VALUE_ALIAS] if record.respond_to?(:has_attribute?) && record.has_attribute?(Mensa::Grouping::GROUP_VALUE_ALIAS)
     end
 
+    # In a tree, how deep it is: 0 at the top
+    def depth
+      tree_value(:depth).to_i
+    end
+
+    # In a tree, whether it has children shown
+    def children?
+      tree_value(:children) ? true : false
+    end
+
+    # In a filtered tree, whether it's there only as an ancestor of a match
+    def context?
+      table.tree? && tree_value(:matched) == false
+    end
+
+    def id
+      record.id if record.respond_to?(:id)
+    end
+
     def link_attributes
       return {} unless link
 
@@ -38,6 +57,11 @@ module Mensa
     end
 
     private
+
+    def tree_value(name)
+      key = "mensa_tree_#{name}"
+      record[key] if record.respond_to?(:has_attribute?) && record.has_attribute?(key)
+    end
 
     def append_navigation_context(url)
       return url if url.blank?

@@ -34,11 +34,8 @@
         </div>
       </div>
     <% end %>
-    <table class="w-full"
-           <% if table.grouped? %>
-             data-controller="mensa-groups"
-             data-mensa-groups-column-value="<%= table.group_column.name %>"
-           <% end %>>
+    <table class="w-full<%= " mensa-table--tree" if table.tree? %><%= " mensa-table--keyboard" if table.keyboard? %>"
+           <%= tag.attributes(table_attributes) %>>
       <% if table.show_header? %>
         <thead>
           <tr>

@@ -1,0 +1,28 @@
+/* A tree's first column: indented by the row's depth, with a toggle to fold
+   its children */
+.mensa-tree__indent {
+    @apply inline-flex items-center align-middle mr-1;
+    padding-left: calc(var(--mensa-tree-depth, 0) * 1.25rem);
+}
+
+.mensa-tree__toggle,
+.mensa-tree__leaf {
+    @apply inline-flex h-5 w-5 items-center justify-center;
+}
+
+.mensa-tree__toggle {
+    @apply rounded text-xs text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-gray-100 cursor-pointer transition-transform;
+
+    &[aria-expanded="false"] i {
+        @apply -rotate-90;
+    }
+
+    i {
+        @apply transition-transform;
+    }
+}
+
+/* An ancestor shown only for a match below it */
+.mensa-table tbody tr.mensa-table__row--context td {
+    @apply text-gray-400 dark:text-gray-500;
+}

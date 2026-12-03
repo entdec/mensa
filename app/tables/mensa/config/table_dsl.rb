@@ -72,8 +72,26 @@ module Mensa::Config
     # Aggregates shown per group, e.g. `aggregates market_cap: :sum`
     option :aggregates
 
+    # Show the rows as a tree of their parent column, depth first, siblings by
+    # their position column (by primary key without one):
+    #
+    #   tree parent: :parent_id, position: :position
+    option :tree
+    # Rows on a page of a tree, made of whole top-level subtrees
+    option :tree_page_size, default: 200
+
     # Actions
     option :action, dsl_hash: Mensa::Config::ActionDsl
+
+    # Saves a value edited in a cell of an editable column, called with the
+    # record, the column's name and the value; returns true, or the errors
+    # (a string or an array of them)
+    #
+    #   update { |category, column, value| category.update(column => value) || category.errors.full_messages }
+    option :update
+
+    # Something done to the selected row with a key, see Mensa::Command
+    option :command, dsl_hash: Mensa::Config::CommandDsl
 
     option :batch, dsl_hash: Mensa::Config::BatchDsl
 

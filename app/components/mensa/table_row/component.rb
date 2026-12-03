@@ -18,9 +18,13 @@ module Mensa
       end
 
       def row_attributes
-        return row.link_attributes unless group
-
-        row.link_attributes.deep_merge(data: {mensa_groups_target: "row", group_key: group.key})
+        attributes = row.link_attributes.deep_merge(data: {mensa_id: row.id})
+        attributes = attributes.deep_merge(data: {mensa_groups_target: "row", group_key: group.key}) if group
+        if table.tree?
+          attributes = attributes.deep_merge(data: {mensa_tree_target: "row", mensa_depth: row.depth})
+          attributes[:class] = "mensa-table__row--context" if row.context?
+        end
+        attributes
       end
     end
   end

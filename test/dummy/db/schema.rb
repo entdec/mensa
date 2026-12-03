@@ -10,10 +10,23 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_20_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_150000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
+
+  create_table "accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.decimal "balance", precision: 12, scale: 2
+    t.string "code"
+    t.datetime "created_at", null: false
+    t.string "kind"
+    t.string "name", null: false
+    t.date "opened_on"
+    t.uuid "parent_id"
+    t.integer "position", default: 0, null: false
+    t.datetime "updated_at", null: false
+    t.index ["parent_id"], name: "index_accounts_on_parent_id"
+  end
 
   create_table "active_storage_attachments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "blob_id", null: false
@@ -102,6 +115,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_20_120000) do
     t.index ["customer_id"], name: "index_users_on_customer_id"
   end
 
+  add_foreign_key "accounts", "accounts", column: "parent_id"
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "mensa_exports", "mensa_table_views", column: "table_view_id"
