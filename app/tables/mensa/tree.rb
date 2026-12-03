@@ -40,13 +40,15 @@ module Mensa
       @tree_sql ||= build_tree_sql
     end
 
-    # Joined to the scope: only the rows shown, in the tree's order
+    # Joined to the scope: only the rows shown, in the tree's order. Joined as
+    # an Arel node, not a string: Rails counts the tables named in a string
+    # join, and the scope's own joins are in the subquery, so its associations
+    # would be given other aliases than the columns use
     def tree_ordered_scope
-      model_table = model.quoted_table_name
-      primary_key = model.connection.quote_column_name(model.primary_key)
-      scope
-        .joins("JOIN (#{tree_sql}) #{TREE_ALIAS} ON #{TREE_ALIAS}.id = #{model_table}.#{primary_key}")
-        .reorder(Arel.sql("#{TREE_ALIAS}.path"))
+      table = model.arel_table
+      tree = Arel::Nodes::TableAlias.new(Arel::Nodes::Grouping.new(Arel.sql(tree_sql)), TREE_ALIAS)
+      join = Arel::Nodes::InnerJoin.new(tree, Arel::Nodes::On.new(tree[:id].eq(table[model.primary_key])))
+      scope.joins(join).reorder(Arel.sql("#{TREE_ALIAS}.path"))
     end
 
     def tree_selects

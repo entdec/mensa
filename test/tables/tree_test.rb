@@ -78,4 +78,13 @@ class TreeTest < ActiveSupport::TestCase
     assert_includes html, "mensa-tree__toggle"
     assert_includes html, %(data-mensa-editable="true")
   end
+
+  test "a scope's joins keep their names, for the columns that use them" do
+    t = AccountParentsTable.new
+    t.name = :account_parents
+    t.request = ActionDispatch::Request.new(Rack::MockRequest.env_for("/"))
+    rows = t.rows.to_h { [it.record.name, it.record[:parent_name]] }
+    assert_equal "Bank", rows["Savings account"]
+    assert_nil rows["Assets"]
+  end
 end
