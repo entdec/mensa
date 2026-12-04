@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1 (2026-12-04)
+
+- The column customizer shows one eye icon per column again, not both: its
+  rules hiding the other one are important, as an icon font's own CSS
+  outside the cascade layers (a Font Awesome kit) won over them.
+
 ## 0.11.0 (2026-12-03)
 
 - Trees: `tree parent: :parent_id, position: :position` shows a table's rows
