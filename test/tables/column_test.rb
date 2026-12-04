@@ -250,4 +250,23 @@ class ColumnTest < ActiveSupport::TestCase
 
     assert_equal users(:asml_user).customer, row.value(t.column(:customer))
   end
+
+  test "a column hidden by default shows once the column customizer turns it on" do
+    table = UsersWithHiddenColumnTable.new
+    assert_not table.column(:email).visible?
+
+    table = UsersWithHiddenColumnTable.new(column_order: %w[first_name last_name email])
+    assert table.column(:email).visible?
+
+    table = UsersWithHiddenColumnTable.new(column_order: %w[first_name last_name email], hidden_columns: %w[last_name email])
+    assert_not table.column(:email).visible?
+    assert_not table.column(:last_name).visible?
+    assert table.column(:first_name).visible?
+  end
+
+  test "hidden columns without the customizer's order only hide" do
+    table = UsersWithHiddenColumnTable.new(hidden_columns: %w[last_name])
+    assert_not table.column(:last_name).visible?
+    assert_not table.column(:email).visible?
+  end
 end

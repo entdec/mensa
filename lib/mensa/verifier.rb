@@ -718,17 +718,19 @@ module Mensa
 
     def verify_layout
       names = @table.display_columns.map(&:name)
+      # The customizer sends the columns hidden by default as hidden, with the order
+      hidden = hidden_by_default
 
       check(:layout, nil, "reversed column order") do
         skip!("no columns are shown") if names.empty?
 
-        verify_layout_config({column_order: names.reverse}, names.reverse)
+        verify_layout_config({column_order: names.reverse, hidden_columns: hidden}.compact_blank, names.reverse)
       end
 
       check(:layout, nil, "column order listing only :#{names.last} (e.g. saved before the others were added)") do
         skip!("fewer than 2 columns are shown") if names.size < 2
 
-        verify_layout_config({column_order: [names.last]}, [names.last] + names[0..-2],
+        verify_layout_config({column_order: [names.last], hidden_columns: hidden}.compact_blank, [names.last] + names[0..-2],
           hint: "columns a column_order doesn't list should follow the listed ones")
       end
 
@@ -750,6 +752,9 @@ module Mensa
         verify_layout_config({hidden_columns: names}, [])
       end
     end
+
+    # The columns not shown until chosen in the column customizer
+    def hidden_by_default = @table.columns.reject(&:internal?).reject(&:visible?).map(&:name)
 
     # Builds the table with +config+, checks the columns it shows, renders it
     # and exports it
@@ -983,7 +988,7 @@ module Mensa
         config = {query: search_term, filters: combined_filters.first(2).to_h}
         config[:order] = {sortable.name => :desc} if sortable
         config[:column_order] = columns.map(&:name).reverse
-        config[:hidden_columns] = [columns.last.name] if columns.size > 1
+        config[:hidden_columns] = hidden_by_default + ((columns.size > 1) ? [columns.last.name] : [])
         if groupable && @table.scope.is_a?(ActiveRecord::Relation)
           config[:group_by] = groupable.name
           aggregatable = @table.columns.reject(&:internal?).find(&:aggregatable?)

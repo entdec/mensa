@@ -29,10 +29,17 @@ module Mensa
       @config[:params] = @params
 
       # Hidden columns can come from browser state saved for different params,
-      # so skip names that aren't columns of this table.
-      current_hidden_columns&.each do |column_name|
-        c = columns.find { |c| c.name == column_name.to_sym }
-        c.config[:visible] = false if c
+      # so skip names that aren't columns of this table. With the column
+      # customizer's state (it sends the order along with what's hidden), that
+      # state decides every column, so one hidden by default can be shown.
+      hidden = Array(current_hidden_columns).map(&:to_sym)
+      if normalized_config.key?(:column_order)
+        columns.reject(&:internal?).each { |c| c.config[:visible] = !hidden.include?(c.name) }
+      else
+        hidden.each do |column_name|
+          c = columns.find { |c| c.name == column_name }
+          c.config[:visible] = false if c
+        end
       end
     end
 
