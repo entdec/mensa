@@ -32,10 +32,13 @@
     @apply flex-none text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 cursor-pointer;
 }
 
+/* Important: an icon font's own display (an app's Font Awesome, outside the
+   cascade layers these rules are in) would win over them otherwise, and show
+   both icons */
 .mensa-table__column_customizer__row[data-visible="true"] [data-icon-role="hidden"] {
-    display: none;
+    display: none !important;
 }
 
 .mensa-table__column_customizer__row[data-visible="false"] [data-icon-role="visible"] {
-    display: none;
+    display: none !important;
 }
