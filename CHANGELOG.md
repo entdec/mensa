@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.2 (2026-12-04)
+
+- A column hidden by default (`visible false`) shows once it's turned on in
+  the column customizer: the customizer's state, the order with what's
+  hidden, decides every column's visibility, where it could only hide.
+  The verifier sends the columns hidden by default as hidden with an order,
+  as the customizer does.
+
 ## 0.11.1 (2026-12-04)
 
 - The column customizer shows one eye icon per column again, not both: its
