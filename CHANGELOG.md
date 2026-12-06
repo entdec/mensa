@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `format :relative` for date and time columns: "about 3 hours ago", "in 2
+  days", "Yesterday" within its `within` (a week by default), the date further
+  off, the time itself in a `<time>`'s title; a CSV export has the time
+  itself.
+- `config.column_formats` gives columns without a format of their own one by
+  their name (`{created_at: :relative, updated_at: :relative}`).
+- Every icon is configurable (`config.icons`): a boolean cell's check and
+  cross (`cell_true`, `cell_false`) and a filter's chosen value and operator
+  (`filter_value_selected`, `filter_operator_selected`) were fixed to Font
+  Awesome's solid ones, so an app with the light (Pro) icons had a few solid
+  ones left.
+
 ## 0.11.2 (2026-12-04)
 
 - A column hidden by default (`visible false`) shows once it's turned on in

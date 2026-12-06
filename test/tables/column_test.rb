@@ -15,6 +15,19 @@ class FormatColumnTable < Mensa::Base
   end
 end
 
+class RelativeColumnTable < Mensa::Base
+  definition do
+    model User
+
+    column(:created_at) { format :relative }
+    column(:updated_at) do
+      format :relative do
+        within { 2.days }
+      end
+    end
+  end
+end
+
 class RenderOnlyColumnTable < Mensa::Base
   definition do
     model User
@@ -125,6 +138,19 @@ class ColumnTest < ActiveSupport::TestCase
     assert_equal "<td>#{user.first_name}</td>", cell.render(:html)
     assert_predicate cell.render(:html), :html_safe?
     assert_equal user.first_name, cell.render(:csv)
+  end
+
+  test "a boolean cell's icons are the configured ones" do
+    t = TestTable.new({})
+    row = Mensa::Row.new(t, users(:asml_user))
+    cell = ->(value) { Mensa::Cell.new(row: row, column: t.column(:first_name)).tap { |c| c.define_singleton_method(:value) { value } } }
+    icons = Mensa.config.icons
+    Mensa.config.icons = icons.merge(cell_true: "fa-light fa-check", cell_false: "fa-light fa-xmark")
+
+    assert_equal %(<td><i class="fa-light fa-check"></i></td>), cell.call(true).render(:html)
+    assert_equal %(<td><i class="fa-light fa-xmark"></i></td>), cell.call(false).render(:html)
+  ensure
+    Mensa.config.icons = icons
   end
 
   test "a cell escapes unsafe output of a custom html render inside its td" do
@@ -268,5 +294,61 @@ class ColumnTest < ActiveSupport::TestCase
     table = UsersWithHiddenColumnTable.new(hidden_columns: %w[last_name])
     assert_not table.column(:last_name).visible?
     assert_not table.column(:email).visible?
+  end
+
+  test "a relative format shows how long ago within its range, the time itself in its title, and its date further off" do
+    travel_to Time.zone.local(2026, 12, 6, 12, 0) do
+      t = RelativeColumnTable.new({})
+      row = Mensa::Row.new(t, users(:asml_user))
+      cell = ->(name, value) { Mensa::Cell.new(row: row, column: t.column(name)).tap { |c| c.define_singleton_method(:value) { value } } }
+
+      I18n.with_locale(:en) do
+        html = cell.call(:created_at, 3.hours.ago).render(:html)
+        assert_includes html, ">about 3 hours ago</time>"
+        assert_includes html, %(datetime="#{3.hours.ago.iso8601}")
+        assert_includes html, %(title="#{I18n.l(3.hours.ago, format: :long)}")
+        assert_includes cell.call(:created_at, 2.days.from_now).render(:html), ">in 2 days</time>"
+        assert_includes cell.call(:created_at, Time.zone.local(2026, 11, 15, 9, 0)).render(:html), ">15 Nov</time>"
+        assert_includes cell.call(:created_at, Time.zone.local(2025, 10, 6, 9, 0)).render(:html), ">6 Oct 2025</time>"
+        assert_includes cell.call(:updated_at, 3.days.ago).render(:html), ">3 Dec</time>"
+
+        assert_includes cell.call(:created_at, Date.current).render(:html), ">Today</time>"
+        assert_includes cell.call(:created_at, Date.yesterday).render(:html), ">Yesterday</time>"
+        assert_includes cell.call(:created_at, 3.days.ago.to_date).render(:html), ">3 days ago</time>"
+      end
+    end
+  end
+
+  test "a relative format's CSV is the time itself" do
+    t = RelativeColumnTable.new({})
+    time = Time.zone.local(2026, 11, 15, 9, 0)
+    cell = Mensa::Cell.new(row: Mensa::Row.new(t, users(:asml_user)), column: t.column(:created_at))
+    cell.define_singleton_method(:value) { time }
+
+    assert_equal time.to_fs(:long), cell.render(:csv)
+  end
+
+  test "a column without a format takes its name's from the configured column formats" do
+    formats = Mensa.config.column_formats
+    Mensa.config.column_formats = {updated_at: :relative}
+    table = Class.new(Mensa::Base) do
+      definition do
+        model User
+        column(:updated_at)
+        column(:created_at)
+      end
+    end
+    own = Class.new(Mensa::Base) do
+      definition do
+        model User
+        column(:updated_at) { format :short }
+      end
+    end
+
+    assert_predicate table.new({}).column(:updated_at).format, :relative?
+    assert_equal :long, table.new({}).column(:created_at).format.format
+    assert_equal :short, own.new({}).column(:updated_at).format.format
+  ensure
+    Mensa.config.column_formats = formats
   end
 end

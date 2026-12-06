@@ -1,5 +1,19 @@
 nl:
   mensa:
+    relative:
+      ago: "%{time} geleden"
+      from_now: "over %{time}"
+      today: Vandaag
+      yesterday: Gisteren
+      tomorrow: Morgen
+      days_ago:
+        one: "%{count} dag geleden"
+        other: "%{count} dagen geleden"
+      days_from_now:
+        one: "over %{count} dag"
+        other: "over %{count} dagen"
+      date: "%-d %b"
+      date_with_year: "%-d %b %Y"
     tour:
       ui:
         next: Volgende

@@ -56,6 +56,19 @@ module Mensa::Config
     }
     option :scope, default: -> { model.all }
     option :column, dsl_hash: Mensa::Config::ColumnDsl
+    alias_method :column_with_its_own_format, :column
+
+    # A column without a format of its own gets its name's from
+    # Mensa.config.column_formats ({updated_at: :relative})
+    def column(name = nil, &block)
+      default = name && Mensa.config.column_formats[name.to_sym]
+      return column_with_its_own_format(name, &block) unless default
+
+      column_with_its_own_format(name) do
+        config[:format] = config[:format].merge(format: default)
+        instance_eval(&block) if block
+      end
+    end
     option :link
 
     option :exportable, default: true

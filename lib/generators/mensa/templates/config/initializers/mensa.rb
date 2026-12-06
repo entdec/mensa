@@ -11,6 +11,9 @@ Mensa.setup do |config|
   # context:, params:)
   # config.verifier_context = ->(table_class) { {user: User.find_by!(email: "admin@example.com")} }
 
+  # Formats by column name, for columns without one of their own
+  # config.column_formats = {created_at: :relative, updated_at: :relative}
+
   # Override icons in use
   config.icons = {
     add_filter_trigger: "fa-solid fa-circle-plus",
@@ -28,6 +31,10 @@ Mensa.setup do |config|
     filter_pill_remove: "fa-solid fa-xmark",
     filter_pill_list_search: "fa-solid fa-magnifying-glass",
     filter_pill_list_clear: "fa-solid fa-xmark",
+    filter_value_selected: "fa-solid fa-check",
+    filter_operator_selected: "fa-solid fa-check",
+    cell_true: "fa-solid fa-check",
+    cell_false: "fa-solid fa-xmark",
     header_order_indicator_asc: "fa-solid fa-arrow-up",
     header_order_indicator_desc: "fa-solid fa-arrow-down",
     header_order_indicator_numeric_asc: "fa-solid fa-arrow-down-1-9",

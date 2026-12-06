@@ -214,6 +214,44 @@ end
 Calling methods is slow, it happens for each row, and select what those methods
 need with `internal` columns, as Mensa only selects the table's columns.
 
+### Dates and times
+
+A date or time column is shown with `I18n.l` in its format, `:long` by
+default, in its time zone (`Time.zone` by default):
+
+```ruby
+column(:starts_on) { format :short }
+column(:created_at) do
+  format :short do
+    time_zone { "Europe/Amsterdam" }
+  end
+end
+```
+
+`format :relative` shows how long ago (or ahead) it is, "about 3 hours ago",
+"in 2 days", and for a date "Today", "Yesterday", "3 days ago". Further off
+than its `within` (a week by default) it shows the date, "15 Nov", with the
+year when it isn't this one's. The cell holds a `<time>` with the time itself
+in its `datetime` and its title; a CSV export has the time itself.
+
+```ruby
+column(:updated_at) do
+  format :relative do
+    within { 2.days }
+  end
+end
+```
+
+Columns without a format of their own take their name's from
+`config.column_formats`, so every table's `created_at` and `updated_at` can be
+relative:
+
+```ruby
+Mensa.setup do |config|
+  config.column_formats = {created_at: :relative, updated_at: :relative}
+end
+```
+
 ### Sortable and filterable columns
 
 Sorting and filtering happen in SQL, so whether a column can be sorted or filtered

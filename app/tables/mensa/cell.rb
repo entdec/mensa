@@ -5,6 +5,7 @@ module Mensa
     include ActionView::Helpers::SanitizeHelper
     include ::ApplicationHelper
     include ActionView::Helpers::TagHelper
+    include ActionView::Helpers::DateHelper
     include ActionView::Helpers::UrlHelper
     include Rails.application.routes.url_helpers
 
@@ -111,17 +112,17 @@ module Mensa
       when NilClass
         ""
       when TrueClass
-        content_tag(:i, "", class: "fa-solid fa-check")
+        content_tag(:i, "", class: Mensa.config.icons[:cell_true] || "fa-solid fa-check")
       when FalseClass
-        content_tag(:i, "", class: "fa-solid fa-xmark")
+        content_tag(:i, "", class: Mensa.config.icons[:cell_false] || "fa-solid fa-xmark")
       when Array
         value.to_fs(:db)
-      when Date
-        I18n.l(value.in_time_zone(column.format.time_zone), format: column.format.format)
-        # value.in_time_zone(column.format.time_zone).to_fs(column.format.format)
-      when Time, DateTime
-        I18n.l(value.in_time_zone(column.format.time_zone), format: column.format.format)
-        # value.in_time_zone(column.format.time_zone).to_fs(column.format.format)
+      when Date, Time, DateTime
+        if column.format.relative?
+          relative_time(value)
+        else
+          I18n.l(value.in_time_zone(column.format.time_zone), format: column.format.format)
+        end
       else
         column.sanitize? ? sanitize(value.to_s) : value.to_s.html_safe
       end
@@ -134,11 +135,40 @@ module Mensa
       when TrueClass, FalseClass
         value.to_s
       when Date
-        I18n.l(value.in_time_zone(column.format.time_zone), format: column.format.format)
+        I18n.l(value.in_time_zone(column.format.time_zone), format: column.format.absolute)
       when Time, DateTime
-        value.in_time_zone(column.format.time_zone).to_fs(column.format.format)
+        value.in_time_zone(column.format.time_zone).to_fs(column.format.absolute)
       else
         strip_tags(value.to_s)
+      end
+    end
+
+    # format :relative: "3 hours ago", "in 2 days", "yesterday" for a date, within the format's within; further off
+    # its date ("5 Dec", with the year when it isn't this one). The time itself in a <time>, and in its title
+    def relative_time(value)
+      time = value.in_time_zone(column.format.time_zone)
+      text = value.is_a?(Date) ? relative_date_text(value) : relative_time_text(time)
+      text ||= I18n.l(time.to_date, format: I18n.t((time.year == Time.current.year) ? "mensa.relative.date" : "mensa.relative.date_with_year"))
+      content_tag(:time, text, datetime: value.is_a?(Date) ? value.iso8601 : time.iso8601,
+        title: I18n.l(value.is_a?(Date) ? value : time, format: :long))
+    end
+
+    def relative_time_text(time)
+      return if (Time.current - time).abs > column.format.within
+
+      key = (time > Time.current) ? "mensa.relative.from_now" : "mensa.relative.ago"
+      I18n.t(key, time: time_ago_in_words(time))
+    end
+
+    def relative_date_text(date)
+      days = (Date.current - date).to_i
+      return if days.abs.days > column.format.within
+
+      case days
+      when 0 then I18n.t("mensa.relative.today")
+      when 1 then I18n.t("mensa.relative.yesterday")
+      when -1 then I18n.t("mensa.relative.tomorrow")
+      else I18n.t((days > 0) ? "mensa.relative.days_ago" : "mensa.relative.days_from_now", count: days.abs)
       end
     end
   end

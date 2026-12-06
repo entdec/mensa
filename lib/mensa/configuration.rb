@@ -40,6 +40,11 @@ module Mensa
 
     option :logger, default: Rails.logger
     option :base_controller, default: "::ApplicationController"
+    # Formats by column name, for columns that don't set their own:
+    #
+    #   config.column_formats = {created_at: :relative, updated_at: :relative}
+    #
+    option :column_formats, default: {}
 
     option :icons, default: {
       add_filter_trigger: "fa-solid fa-circle-plus",
@@ -61,6 +66,10 @@ module Mensa
       group_by_selected: "fa-solid fa-check",
       group_toggle: "fa-solid fa-chevron-down",
       tree_toggle: "fa-solid fa-chevron-down",
+      cell_true: "fa-solid fa-check",
+      cell_false: "fa-solid fa-xmark",
+      filter_value_selected: "fa-solid fa-check",
+      filter_operator_selected: "fa-solid fa-check",
       header_order_indicator_asc: "fa-solid fa-sm fa-arrow-up",
       header_order_indicator_desc: "fa-solid fa-sm fa-arrow-down",
       header_order_indicator_numeric_asc: "fa-solid fa-sm fa-arrow-down-1-9",
@@ -108,6 +117,10 @@ module Mensa
     #   group_by_selected: "fa-light fa-check",
     #   group_toggle: "fa-light fa-chevron-down",
     #   tree_toggle: "fa-light fa-chevron-down",
+    #   cell_true: "fa-light fa-check",
+    #   cell_false: "fa-light fa-xmark",
+    #   filter_value_selected: "fa-light fa-check",
+    #   filter_operator_selected: "fa-light fa-check",
     #   header_order_indicator_asc: "fa-regular fa-sm fa-arrow-up-short-wide",
     #   header_order_indicator_desc: "fa-regular fa-sm fa-arrow-down-wide-short",
     #   views_trigger: "fa-light fa-sort",

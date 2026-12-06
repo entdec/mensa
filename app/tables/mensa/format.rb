@@ -14,6 +14,16 @@ module Mensa
 
     config_reader :format
     config_reader :time_zone
+    config_reader :within, call: true
+    alias_method :configured_within, :within
+
+    def within = configured_within || 1.week
+
+    # format :relative, "3 hours ago" in HTML
+    def relative? = format.to_s == "relative"
+
+    # The format for where a relative one won't do (a CSV): the time itself
+    def absolute = relative? ? :long : format
 
     def initialize(config:, column:)
       @column = column

@@ -1,5 +1,19 @@
 en:
   mensa:
+    relative:
+      ago: "%{time} ago"
+      from_now: "in %{time}"
+      today: Today
+      yesterday: Yesterday
+      tomorrow: Tomorrow
+      days_ago:
+        one: "%{count} day ago"
+        other: "%{count} days ago"
+      days_from_now:
+        one: "in %{count} day"
+        other: "in %{count} days"
+      date: "%-d %b"
+      date_with_year: "%-d %b %Y"
     tour:
       ui:
         next: Next
