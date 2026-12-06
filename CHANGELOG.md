@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.3 (2026-12-06)
 
 - `format :relative` for date and time columns: "about 3 hours ago", "in 2
   days", "Yesterday" within its `within` (a week by default), the date further
