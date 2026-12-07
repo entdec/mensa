@@ -19,7 +19,9 @@
     <ul role="listbox">
       <% table.all_views.each do |view| %>
         <% is_selected = view.id == table.table_view&.id || (view.id == :default && table.table_view.blank?) %>
-        <% is_user_view = view.is_a?(Mensa::TableView) %>
+        <%# A saved view of the user's own has its menu; one without an owner, shown to everyone, can't be renamed or
+            deleted by anyone (ViewsController finds the user's own), so it's shown as the table's own views are %>
+        <% is_user_view = view.is_a?(Mensa::TableView) && view.user_id.present? %>
         <li class="mensa-table__views__option" role="option" data-view-id="<%= view.id %>" data-view-name="<%= view.name %>" data-mensa-views-target="view">
           <button class="mensa-table__views__option-btn" type="button" data-action="mensa-views#select" data-view-id="<%= view.id %>">
             <%# The state is on the span: FontAwesome swaps the <i> for an <svg> asynchronously, copying classes that may be stale by then %>
