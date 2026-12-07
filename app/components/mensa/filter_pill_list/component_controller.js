@@ -567,6 +567,10 @@ export default class FilterPillListComponentController extends ApplicationContro
                         view !== "" && linkView !== view,
                     );
                 }
+                el.setAttribute(
+                    "aria-selected",
+                    String(view === "" || linkView === view),
+                );
             },
         );
 

@@ -40,6 +40,8 @@ export default class ViewsComponentController extends ApplicationController {
             const check = el.querySelector(".mensa-table__views__option-check");
             const isThis = el.dataset.viewId === viewId;
             check?.classList.toggle("invisible", !isThis);
+            // The view shown, also for the page around the table to style by
+            el.setAttribute("aria-selected", String(isThis));
         });
 
         const viewName = selected.closest("[data-mensa-views-target='view']")?.dataset.viewName || "";
