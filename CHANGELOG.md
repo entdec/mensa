@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A saved view without an owner (`user_id` nil), shown to everyone, has no
+  menu: nobody can rename or delete it, as the views controller only finds the
+  user's own, so it's shown as the table's own views are.
+
 ## 0.11.3 (2026-12-06)
 
 - `format :relative` for date and time columns: "about 3 hours ago", "in 2
