@@ -300,6 +300,15 @@ module Mensa
       config[:turbo_frame_id]
     end
 
+    # Whether its rows' links carry its state (navigation_context): only when the page they lead to has a controller
+    # that includes Mensa::TableNavigation, which reads it; other links stay short. Decided once, by the first row's
+    # link, as a table's rows lead to the same kind of page
+    def navigation_for?(url)
+      return @navigation_for if defined?(@navigation_for)
+
+      @navigation_for = Mensa.table_navigation?(url)
+    end
+
     # Minimal state needed to reconstruct this table on another page (for
     # next_record/previous_record navigation).
     def navigation_context

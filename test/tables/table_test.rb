@@ -154,6 +154,21 @@ class TableTest < ActiveSupport::TestCase
     assert_equal 1, result.arity
   end
 
+  test "a row's link carries the table's state only to a page that steps through its records (Mensa::TableNavigation)" do
+    assert Mensa.table_navigation?("/customers/1/edit")
+    assert Mensa.table_navigation?("http://example.com/users/1?x=1")
+    assert_not Mensa.table_navigation?("/plain_pages/1"), "its controller doesn't include it"
+    assert_not Mensa.table_navigation?("/nowhere/at/all")
+    assert_not Mensa.table_navigation?("")
+
+    table = Mensa.for_name(:customers, order: {name: :desc})
+    assert table.navigation_for?("/customers/1/edit")
+    assert table.navigation_for?("/plain_pages/1"), "decided once, by the first row's link"
+    plain = Mensa.for_name(:customers, order: {name: :desc})
+    assert_not plain.navigation_for?("/plain_pages/1")
+    assert_equal "/plain_pages/1", Mensa::Row.new(plain, Customer.new(id: 1)).send(:append_navigation_context, "/plain_pages/1")
+  end
+
   test "it automatically adds internal fk columns for joined associations" do
     t = UsersTable.new({})
 

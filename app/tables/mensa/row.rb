@@ -63,8 +63,10 @@ module Mensa
       record[key] if record.respond_to?(:has_attribute?) && record.has_attribute?(key)
     end
 
+    # The table's state, for the page it links to to step through its records, when that page's controller reads it
+    # (Mensa::TableNavigation); else the link as it is
     def append_navigation_context(url)
-      return url if url.blank?
+      return url if url.blank? || !table.navigation_for?(url)
 
       uri = URI.parse(url)
       existing_query = Rack::Utils.parse_nested_query(uri.query)

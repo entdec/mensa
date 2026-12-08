@@ -2,6 +2,7 @@ Rails.application.routes.draw do
   root to: "users#index"
   resources :users
   resources :customers
+  resources :plain_pages, only: :show
   resources :accounts, only: %i[index show]
   resources :search_only_users, only: :index
   resources :headerless_users, only: :index

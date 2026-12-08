@@ -24,6 +24,19 @@ module Mensa
       controller.view_context
     end
 
+    # Whether the page a URL leads to reads a table's state (its controller includes Mensa::TableNavigation), found by
+    # the app's routes, an engine's mounted in it too
+    def table_navigation?(url)
+      path = URI.parse(url.to_s).path
+      return false if path.blank?
+
+      route = Rails.application.routes.recognize_path(path, method: :get)
+      controller = "#{route[:controller]}_controller".camelize.safe_constantize
+      !!controller&.include?(Mensa::TableNavigation)
+    rescue ActionController::RoutingError, URI::InvalidURIError
+      false
+    end
+
     def class_for_name(name)
       class_name = "#{name}_table".camelcase
       unless class_name.safe_constantize
