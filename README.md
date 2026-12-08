@@ -530,6 +530,45 @@ Each row's `tr` has `data-mensa-id`, and in a tree `data-mensa-depth`.
 
 The dummy app's chart of accounts (`/accounts`) shows all of these together.
 
+### Stepping through records
+
+A record's page can link to the previous and next record of the table it was
+opened from, in that table's order and with its filters, search and view.
+Include `Mensa::TableNavigation` in the controller of the page the table's
+`link` leads to:
+
+```ruby
+class CustomersController < ApplicationController
+  include Mensa::TableNavigation
+
+  before_action :set_customer, only: %i[show edit]
+  before_action :set_navigation, only: %i[show edit]
+
+  private
+
+  def set_navigation
+    table = traversed_mensa_table(:customers)
+    @navigation_params = mensa_navigation_params
+    @previous_customer = table.previous_record(@customer)
+    @next_customer = table.next_record(@customer)
+  end
+end
+```
+
+```erb
+<%= link_to "Previous", customer_path(@previous_customer, @navigation_params) if @previous_customer %>
+<%= link_to "Next", customer_path(@next_customer, @navigation_params) if @next_customer %>
+```
+
+The table's rows then link with its state in the query string, which
+`traversed_mensa_table` builds the table again from; `previous_record` and
+`next_record` ignore pagination and return `nil` at either end, or when the
+record isn't among the table's rows. Pass
+`mensa_navigation_params` on to the previous and next links so the page after
+keeps stepping through the same table. Mensa finds the controller through the
+app's routes, so rows that link to a page whose controller doesn't include the
+concern keep short links.
+
 ### Fast
 
 Mensa selects only the data it needs, based on the columns. Sometimes it needs additional columns to do it's work, but you don't want them displayed. This can be done by adding `internal true` to the column definition, or shorter: use `internal` instead. If your table scope joins an association, Mensa also auto-adds the foreign key column as internal when it is needed.
