@@ -1,0 +1,90 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class SheetComponentTest < ViewComponent::TestCase
+  COLUMNS = [
+    {key: "question", label: "Question", type: :text, required: true},
+    {key: "kind", label: "Kind", type: :choice, options: [["single", "One answer"], ["multi", "Several"]]},
+    {key: "price", type: :number}
+  ].freeze
+
+  ROWS = [
+    {"id" => 1, "question" => "Name?", "kind" => "single", "price" => "1,5"},
+    {"question" => "Age?"}
+  ].freeze
+
+  def component(**options)
+    Mensa::Sheet::Component.new(columns: COLUMNS, rows: ROWS, name: "list[sheet]", **options)
+  end
+
+  def config
+    JSON.parse(page.find("script[data-mensa-sheet-target='config']", visible: :all).text(:all))
+  end
+
+  def input
+    page.find("input[type=hidden][data-mensa-sheet-target='input']", visible: :all)
+  end
+
+  test "renders the element with its controller" do
+    render_inline(component)
+    assert_selector "mensa-sheet.mensa-sheet[data-controller='mensa-sheet']"
+  end
+
+  test "the input is named after the form builder's object and attribute" do
+    builder = ActionView::Helpers::FormBuilder.new(:list, nil, vc_test_controller.view_context, {})
+    render_inline(Mensa::Sheet::Component.new(form: builder, attribute: :sheet, columns: COLUMNS))
+    assert_equal "list[sheet]", input[:name]
+  end
+
+  test "the input takes the given name" do
+    render_inline(component)
+    assert_equal "list[sheet]", input[:name]
+  end
+
+  test "the config holds the columns, rows and options" do
+    render_inline(component(extra_columns: true, extra_types: [:text, :number], errors: {"1" => {"price" => "x"}}, sortable: false))
+    assert_equal Mensa::Sheet.columns(COLUMNS).map(&:to_h), config["columns"]
+    assert_equal "1", config["rows"][0]["id"]
+    assert_equal "1,5", config["rows"][0]["price"]
+    assert_not config["rows"][1].key?("id")
+    assert_equal true, config["extraColumns"]
+    assert_equal %w[text number], config["extraTypes"]
+    assert_equal false, config["sortable"]
+    assert_equal({"1" => {"price" => "x"}}, config["errors"])
+    assert_equal "en", config["locale"]
+    assert_equal "mensa:sheet:list[sheet]", config["storageKey"]
+  end
+
+  test "extra columns are off by default" do
+    render_inline(component)
+    assert_equal false, config["extraColumns"]
+    assert_equal ["text"], config["extraTypes"]
+    assert_equal true, config["sortable"]
+  end
+
+  test "the config has Dutch labels in Dutch" do
+    I18n.with_locale(:nl) { render_inline(component) }
+    assert_equal "nl", config["locale"]
+    assert_equal "Kolom %{n}", config["i18n"]["column_label"]
+    assert_equal "Rij hierboven invoegen", config["i18n"]["insert_above"]
+  end
+
+  test "the config has the English labels" do
+    render_inline(component)
+    assert_equal "Column %{n}", config["i18n"]["column_label"]
+    assert_equal "%{count} cells didn't fit", config["i18n"]["not_fitted"]
+  end
+
+  test "the input's value parses back to the same rows" do
+    render_inline(Mensa::Sheet::Component.new(columns: COLUMNS, rows: [ROWS[0], ROWS[1].merge("id" => 2)], name: "x"))
+    parsed = Mensa::Sheet.parse(input[:value], columns: Mensa::Sheet.columns(COLUMNS))
+    assert_equal ["Name?", "Age?"], parsed.rows.map { |row| row["question"] }
+    assert_equal "1,5", parsed.rows[0]["price"]
+  end
+
+  test "the height is a style on the element" do
+    render_inline(component(height: "20rem"))
+    assert_selector "mensa-sheet[style*='20rem']"
+  end
+end

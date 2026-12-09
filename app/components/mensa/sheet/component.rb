@@ -1,0 +1,59 @@
+# frozen_string_literal: true
+
+module Mensa
+  module Sheet
+    # A sheet as a form field: the element the browser builds the editor in,
+    # its configuration, and the hidden input the form submits.
+    class Component < ::Mensa::ApplicationComponent
+      attr_reader :name, :height
+
+      def initialize(columns:, form: nil, attribute: nil, name: nil, rows: [], extra_columns: false,
+        extra_types: [:text], sortable: true, errors: {}, height: nil)
+        @columns = Mensa::Sheet.columns(columns)
+        @rows = rows
+        @extra_columns = extra_columns
+        @extra_types = extra_types
+        @sortable = sortable
+        @errors = errors
+        @height = height
+        @name = name || "#{form.object_name}[#{attribute}]"
+      end
+
+      def config_json
+        {
+          columns: column_hashes,
+          rows: initial_rows,
+          extraColumns: @extra_columns ? true : false,
+          extraTypes: @extra_types.map(&:to_s),
+          sortable: @sortable ? true : false,
+          errors: @errors,
+          locale: I18n.locale.to_s,
+          storageKey: "mensa:sheet:#{name}",
+          i18n: I18n.t("mensa.sheet")
+        }.to_json
+      end
+
+      def value_json
+        {columns: column_hashes, rows: initial_rows}.to_json
+      end
+
+      def style
+        "--mensa-sheet-height: #{height}" if height.present?
+      end
+
+      private
+
+      def column_hashes
+        @column_hashes ||= @columns.map(&:to_h)
+      end
+
+      # Row ids are strings in the browser, a row without one gets it there.
+      def initial_rows
+        @initial_rows ||= @rows.map do |row|
+          row = row.to_h.stringify_keys
+          row.key?("id") ? {"id" => row["id"].to_s}.merge(row.except("id")) : row
+        end
+      end
+    end
+  end
+end

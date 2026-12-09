@@ -14,6 +14,30 @@ nl:
         other: "over %{count} dagen"
       date: "%-d %b"
       date_with_year: "%-d %b %Y"
+    sheet:
+      column_label: "Kolom %{n}"
+      insert_above: Rij hierboven invoegen
+      insert_below: Rij hieronder invoegen
+      delete_rows: Rijen verwijderen
+      add_left: Kolom links invoegen
+      add_right: Kolom rechts invoegen
+      rename: Kolom hernoemen
+      type: Kolomtype
+      move_left: Naar links
+      move_right: Naar rechts
+      delete_column: Kolom verwijderen
+      sort_ascending: Oplopend sorteren
+      sort_descending: Aflopend sorteren
+      type_text: Tekst
+      type_long_text: Lange tekst
+      type_number: Getal
+      type_date: Datum
+      type_choice: Keuze
+      type_boolean: Ja/nee
+      confirm_delete_column: Deze kolom bevat gegevens. Toch verwijderen?
+      not_fitted: "%{count} cellen pasten niet"
+      invalid: Past niet bij het type van deze kolom
+      required: Verplicht
     tour:
       ui:
         next: Volgende

@@ -14,6 +14,30 @@ en:
         other: "in %{count} days"
       date: "%-d %b"
       date_with_year: "%-d %b %Y"
+    sheet:
+      column_label: "Column %{n}"
+      insert_above: Insert row above
+      insert_below: Insert row below
+      delete_rows: Delete rows
+      add_left: Insert column left
+      add_right: Insert column right
+      rename: Rename column
+      type: Column type
+      move_left: Move left
+      move_right: Move right
+      delete_column: Delete column
+      sort_ascending: Sort ascending
+      sort_descending: Sort descending
+      type_text: Text
+      type_long_text: Long text
+      type_number: Number
+      type_date: Date
+      type_choice: Choice
+      type_boolean: Yes/no
+      confirm_delete_column: This column has data. Delete it anyway?
+      not_fitted: "%{count} cells didn't fit"
+      invalid: Doesn't fit this column's type
+      required: Required
     tour:
       ui:
         next: Next

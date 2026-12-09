@@ -1,0 +1,4 @@
+<mensa-sheet class="mensa-sheet" data-controller="mensa-sheet" <%= tag.attributes(style: style) %>>
+  <script type="application/json" data-mensa-sheet-target="config"><%= raw ERB::Util.json_escape(config_json) %></script>
+  <input type="hidden" name="<%= name %>" value="<%= value_json %>" data-mensa-sheet-target="input">
+</mensa-sheet>

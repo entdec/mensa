@@ -6,6 +6,12 @@ module Mensa
       render(component)
     end
 
+    # A sheet as a form field: sheet(form, :attribute, columns: …) or
+    # sheet(name: "list[sheet]", columns: …)
+    def sheet(form = nil, attribute = nil, **options)
+      render(::Mensa::Sheet::Component.new(form: form, attribute: attribute, **options))
+    end
+
     # The app's url helpers, also inside Mensa's engine views
     def respond_to_missing?(method, include_private = false)
       main_app_url_helper?(method) || super

@@ -1,0 +1,48 @@
+mensa-sheet {
+    display: block;
+}
+
+.mensa-sheet {
+    --mensa-sheet-height: 32rem;
+}
+
+.mensa-sheet__scroller {
+    @apply relative overflow-auto rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800;
+    height: var(--mensa-sheet-height);
+}
+
+.mensa-sheet__table {
+    @apply border-separate border-spacing-0 text-sm text-gray-900 dark:text-gray-100;
+}
+
+.mensa-sheet__header {
+    @apply sticky top-0 z-10 border-b border-r border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 px-3 py-2 text-left font-semibold text-gray-700 dark:text-gray-200;
+}
+
+.mensa-sheet__row-number {
+    @apply sticky left-0 z-[5] border-b border-r border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 px-2 text-right text-xs text-gray-500 dark:text-gray-400 select-none;
+}
+
+.mensa-sheet__header.mensa-sheet__row-number {
+    @apply z-20;
+}
+
+.mensa-sheet__cell {
+    @apply border-b border-r border-gray-200 dark:border-gray-700 px-3 py-1 whitespace-nowrap overflow-hidden text-ellipsis;
+}
+
+.mensa-sheet__cell--in-range {
+    @apply bg-primary-50 dark:bg-primary-900;
+}
+
+.mensa-sheet__cell--selected {
+    @apply bg-white dark:bg-gray-800 ring-2 ring-inset ring-primary-500;
+}
+
+.mensa-sheet__cell--invalid {
+    @apply bg-amber-50 dark:bg-amber-900 text-amber-800 dark:text-amber-200;
+}
+
+.mensa-sheet__cell--error {
+    @apply bg-red-50 dark:bg-red-900 text-red-800 dark:text-red-200;
+}
