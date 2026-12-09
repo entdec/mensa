@@ -87,4 +87,22 @@ class SheetComponentTest < ViewComponent::TestCase
     render_inline(component(height: "20rem"))
     assert_selector "mensa-sheet[style*='20rem']"
   end
+
+  test "needs a form and an attribute, or a name" do
+    error = assert_raises(ArgumentError) { Mensa::Sheet::Component.new(columns: COLUMNS) }
+    assert_equal "sheet needs a form and an attribute, or name:", error.message
+  end
+
+  test "a row with a blank id is left without one" do
+    render_inline(Mensa::Sheet::Component.new(columns: COLUMNS, name: "x", rows: [{"id" => nil, "question" => "a"}, {"id" => "", "question" => "b"}]))
+    assert config["rows"].none? { |row| row.key?("id") }
+  end
+
+  test "a value closing the script tag round-trips" do
+    value = "</script><b>\"x\""
+    render_inline(Mensa::Sheet::Component.new(columns: COLUMNS, name: "x", rows: [{"id" => 1, "question" => value}]))
+    assert_equal value, config["rows"][0]["question"]
+    parsed = Mensa::Sheet.parse(input[:value], columns: Mensa::Sheet.columns(COLUMNS))
+    assert_equal value, parsed.rows[0]["question"]
+  end
 end

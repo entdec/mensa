@@ -9,6 +9,8 @@ module Mensa
 
       def initialize(columns:, form: nil, attribute: nil, name: nil, rows: [], extra_columns: false,
         extra_types: [:text], sortable: true, errors: {}, height: nil)
+        raise ArgumentError, "sheet needs a form and an attribute, or name:" if name.blank? && (form.nil? || attribute.blank?)
+
         @columns = Mensa::Sheet.columns(columns)
         @rows = rows
         @extra_columns = extra_columns
@@ -51,7 +53,7 @@ module Mensa
       def initial_rows
         @initial_rows ||= @rows.map do |row|
           row = row.to_h.stringify_keys
-          row.key?("id") ? {"id" => row["id"].to_s}.merge(row.except("id")) : row
+          row["id"].blank? ? row.except("id") : {"id" => row["id"].to_s}.merge(row.except("id"))
         end
       end
     end
