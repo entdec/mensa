@@ -175,11 +175,11 @@ mensa-sheet {
 }
 
 .mensa-sheet__menu {
-    @apply absolute z-30 min-w-48 rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 py-1 text-sm text-gray-900 dark:text-gray-100 shadow-lg;
+    @apply absolute z-30 min-w-48 rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 p-1 text-sm text-gray-900 dark:text-gray-100 shadow-lg;
 }
 
 .mensa-sheet__menu-item {
-    @apply block w-full border-0 bg-transparent px-3 py-1.5 text-left cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 focus:bg-gray-100 dark:focus:bg-gray-700 focus:outline-none;
+    @apply block w-full border-0 bg-transparent px-3 py-1.5 rounded text-left cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 focus:bg-gray-100 dark:focus:bg-gray-700 focus:outline-none;
 }
 
 .mensa-sheet__menu-item[role="menuitemradio"] {

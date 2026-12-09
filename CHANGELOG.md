@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Menus' items (columns, group by, views, save, a sheet's menu) are rounded and
+  inset from the menu's edge, as the filter menu's; the views button's hover is
+  rounded too.
+
 - `sheet(form, :attribute, columns: …, rows: …)`: a spreadsheet-like form
   field. Cells are edited by their type (text, long text, number, date,
   choice, yes/no, or an editor of your own with `registerSheetEditor`),

@@ -5,15 +5,15 @@
 }
 
 .mensa-table__column_customizer__popover {
-    @apply fixed z-50 w-96 max-h-96 overflow-y-auto rounded-xl bg-white dark:bg-gray-800 shadow-lg ring-1 ring-black/5 py-2;
+    @apply fixed z-50 w-96 max-h-96 overflow-y-auto rounded-xl bg-white dark:bg-gray-800 shadow-lg ring-1 ring-black/5 p-2;
 }
 
 .mensa-table__column_customizer__heading {
-    @apply px-4 pt-2 pb-1 text-sm font-semibold tracking-wider text-gray-900 dark:text-gray-500;
+    @apply px-2 pt-2 pb-1 text-sm font-semibold tracking-wider text-gray-900 dark:text-gray-500;
 }
 
 .mensa-table__column_customizer__row {
-    @apply flex items-center gap-3 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-grab select-none;
+    @apply flex items-center gap-3 px-2 py-2 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 cursor-grab select-none;
 }
 
 .mensa-table__column_customizer__handle {
