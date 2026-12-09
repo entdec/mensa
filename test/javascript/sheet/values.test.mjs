@@ -10,6 +10,12 @@ test("numbers as the locale writes them", () => {
   assert.deepEqual(parseValue("number", "abc", "nl"), { value: "abc", valid: false })
 })
 
+test("a number beyond what's exact is kept as typed", () => {
+  assert.deepEqual(parseValue("number", "12345678901234567890", "en"), { value: "12345678901234567890", valid: false })
+  assert.deepEqual(parseValue("number", "-9007199254740992", "en"), { value: "-9007199254740992", valid: false })
+  assert.deepEqual(parseValue("number", "9007199254740991", "en"), { value: 9007199254740991, valid: true })
+})
+
 test("a space only as a thousands separator", () => {
   assert.deepEqual(parseValue("number", "1 234,5", "nl"), { value: 1234.5, valid: true })
   assert.deepEqual(parseValue("number", "1\u00a0234,5", "nl"), { value: 1234.5, valid: true })

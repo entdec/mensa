@@ -54,7 +54,8 @@ function parseNumber (text, locale) {
   if (!/\d/.test(text) || !pattern.test(text)) return null
 
   const number = Number(text.split(group).join("").replace(/[ \u00a0\u202f]/g, "").replace(decimal, "."))
-  return Number.isFinite(number) ? number : null
+  // Beyond what a number holds exactly the digits would change: kept as typed instead
+  return Number.isFinite(number) && Math.abs(number) <= Number.MAX_SAFE_INTEGER ? number : null
 }
 
 function isoDate (year, month, day) {

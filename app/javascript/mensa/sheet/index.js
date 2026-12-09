@@ -5,7 +5,8 @@
 //   registerSheetEditor("image", {
 //     render(value) { /* an element or a string for the cell */ },
 //     edit(value, cell) { /* a promise of the new value, null to cancel */ },
-//     paste(text) { /* a pasted string to a value, undefined to refuse */ }
+//     paste(text) { /* a pasted string to a value, undefined to refuse */ },
+//     text(value) { /* the value as copied */ }
 //   })
 //
 // Sheets on the page draw again when one is registered (the event

@@ -43,7 +43,6 @@ export class SheetMenu {
         this.element.replaceChildren(...items.flatMap((item) => this.build(item)));
         this.element.hidden = false;
         this.place(anchor);
-        this.openedAt = performance.now();
         opener?.setAttribute("aria-expanded", "true");
         document.addEventListener("pointerdown", this.outside, true);
         this.items()[0]?.focus({ preventScroll: true });
@@ -160,7 +159,6 @@ export class SheetMenu {
         heading.textContent = label;
         this.element.replaceChildren(heading, field);
         this.element.hidden = false;
-        this.openedAt = performance.now();
         document.addEventListener("pointerdown", this.outside, true);
         field.focus({ preventScroll: true });
         field.select();
