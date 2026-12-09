@@ -1,0 +1,146 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+module Mensa
+  class SheetTest < ActiveSupport::TestCase
+    def columns
+      Sheet.columns([
+        {key: "question", label: "Question", type: :text, required: true},
+        {key: "price", label: "Price", type: :number},
+        {key: "kind", label: "Kind", type: :choice, options: [["a", "A"], ["b", "B"]]}
+      ])
+    end
+
+    def base_columns
+      [
+        {"key" => "question", "label" => "Question", "type" => "text"},
+        {"key" => "price", "label" => "Price", "type" => "number"},
+        {"key" => "kind", "label" => "Kind", "type" => "choice"}
+      ]
+    end
+
+    def json(columns: base_columns, rows: [])
+      {"columns" => columns, "rows" => rows}
+    end
+
+    test "columns builds columns with string keys and symbol types" do
+      question, _price, kind = columns
+      assert_equal "question", question.key
+      assert_equal :text, question.type
+      assert question.required
+      assert_equal :choice, kind.type
+    end
+
+    test "to_h is JSON-ready with options as value and label" do
+      assert_equal(
+        {"key" => "kind", "label" => "Kind", "type" => "choice", "required" => false, "readonly" => false,
+         "extra" => false, "options" => [{"value" => "a", "label" => "A"}, {"value" => "b", "label" => "B"}]},
+        columns.last.to_h
+      )
+    end
+
+    test "label defaults to the humanized key" do
+      assert_equal "Price", Sheet::Column.new(key: "price").label
+    end
+
+    test "parse returns columns in the given order and rows as hashes" do
+      data = Sheet.parse(
+        json(rows: [{"id" => "r1", "question" => "Why?", "price" => 3}]).to_json,
+        columns: columns
+      )
+      assert_equal %w[question price kind], data.columns.map(&:key)
+      assert_equal [{"id" => "r1", "question" => "Why?", "price" => 3}], data.rows
+      assert_equal %w[id question price], data.rows.first.keys
+    end
+
+    test "parse accepts a hash and a moved column keeps the JSON order" do
+      moved = json(columns: [
+        {"key" => "price", "type" => "number"},
+        {"key" => "question", "type" => "text"},
+        {"key" => "kind", "type" => "choice"}
+      ])
+      assert_equal %w[price question kind], Sheet.parse(moved, columns: columns).columns.map(&:key)
+    end
+
+    test "parse takes a known column's label from the declaration" do
+      data = Sheet.parse(json(columns: [
+        {"key" => "question", "label" => "Other", "type" => "text"},
+        {"key" => "price", "type" => "number"},
+        {"key" => "kind", "type" => "choice"}
+      ]), columns: columns)
+      assert_equal "Question", data.columns.first.label
+    end
+
+    test "a missing known column is invalid" do
+      assert_raises(Sheet::Invalid) do
+        Sheet.parse(json(columns: [{"key" => "question", "type" => "text"}]), columns: columns)
+      end
+    end
+
+    test "a known column with another type is invalid" do
+      assert_raises(Sheet::Invalid) do
+        Sheet.parse(json(columns: [
+          {"key" => "question", "type" => "number"},
+          {"key" => "price", "type" => "number"},
+          {"key" => "kind", "type" => "choice"}
+        ]), columns: columns)
+      end
+    end
+
+    test "an extra column without extra_columns is invalid" do
+      assert_raises(Sheet::Invalid) { Sheet.parse(with_extra("text"), columns: columns) }
+    end
+
+    test "an extra column is allowed with extra_columns and marked extra" do
+      data = Sheet.parse(with_extra("text"), columns: columns, extra_columns: true)
+      assert_equal "notes", data.columns.last.key
+      assert_equal "Notes", data.columns.last.label
+      assert data.columns.last.extra
+      assert_equal :text, data.columns.last.type
+    end
+
+    test "an extra column of a type outside extra_types is invalid" do
+      assert_raises(Sheet::Invalid) { Sheet.parse(with_extra("number"), columns: columns, extra_columns: true) }
+      assert Sheet.parse(with_extra("number"), columns: columns, extra_columns: true, extra_types: %i[text number])
+    end
+
+    test "a duplicate column key is invalid" do
+      assert_raises(Sheet::Invalid) do
+        Sheet.parse(json(columns: base_columns + [{"key" => "price", "type" => "number"}]), columns: columns)
+      end
+    end
+
+    test "a row without an id is invalid" do
+      assert_raises(Sheet::Invalid) { Sheet.parse(json(rows: [{"question" => "Why?"}]), columns: columns) }
+    end
+
+    test "a row key that is no column is invalid" do
+      assert_raises(Sheet::Invalid) do
+        Sheet.parse(json(rows: [{"id" => "r1", "nope" => "x"}]), columns: columns)
+      end
+    end
+
+    test "malformed JSON is invalid" do
+      assert_raises(Sheet::Invalid) { Sheet.parse("{nope", columns: columns) }
+      assert_raises(Sheet::Invalid) { Sheet.parse("[]", columns: columns) }
+    end
+
+    test "values are kept as given" do
+      data = Sheet.parse(json(rows: [{"id" => "r1", "price" => "abc"}]), columns: columns)
+      assert_equal "abc", data.rows.first["price"]
+    end
+
+    test "an editor type is accepted as given" do
+      custom = Sheet.columns([{key: "pick", type: :color}])
+      data = Sheet.parse({"columns" => [{"key" => "pick", "type" => "color"}], "rows" => []}, columns: custom)
+      assert_equal :color, data.columns.first.type
+    end
+
+    private
+
+    def with_extra(type)
+      json(columns: base_columns + [{"key" => "notes", "label" => "Notes", "type" => type, "extra" => true}])
+    end
+  end
+end
