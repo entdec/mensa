@@ -3,6 +3,7 @@ import { SheetModel } from "mensa/sheet/model";
 import { formatValue, parseTSV, toTSV } from "mensa/sheet/values";
 import { SheetRenderer } from "mensa/components/sheet/renderer";
 import { SheetStructure } from "mensa/components/sheet/structure";
+import { SheetEditors, parseForEditors } from "mensa/components/sheet/editors";
 
 // A sheet: its model made from the config, drawn by the renderer, a selected
 // cell moved and edited as in tables, and the form's hidden input written
@@ -15,7 +16,8 @@ import { SheetStructure } from "mensa/components/sheet/structure";
 // the first row to the last, whatever rows its anchor and focus are on.
 //
 // Rows and columns as a whole (their menus, dragging rows, column widths)
-// are the structure's (mensa/components/sheet/structure).
+// are the structure's (mensa/components/sheet/structure), how cells are
+// edited by their type the editors' (mensa/components/sheet/editors).
 const WRITE_DELAY = 150;
 
 export default class SheetComponentController extends ApplicationController {
@@ -32,9 +34,10 @@ export default class SheetComponentController extends ApplicationController {
             extraTypes: this.config.extraTypes,
             locale: this.config.locale,
             columnLabel: (n) => (this.i18n.column_label || "Column %{n}").replace("%{n}", n),
+            parse: parseForEditors,
         });
         this.selection = { anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } };
-        this.editing = null;
+        this.editors = new SheetEditors(this);
 
         // A page restored from Turbo's cache has the grid drawn already
         this.element
@@ -69,6 +72,8 @@ export default class SheetComponentController extends ApplicationController {
             [document, "copy", (event) => this.copy(event)],
             [document, "cut", (event) => this.cut(event)],
             [document, "paste", (event) => this.paste(event)],
+            // An app's editor registered after the sheet was drawn
+            [document, "mensa:sheet-editor", () => this.editorRegistered()],
         ];
         this.form = this.element.closest("form");
         if (this.form) this.listeners.push([this.form, "submit", () => this.flush(), true]);
@@ -81,8 +86,7 @@ export default class SheetComponentController extends ApplicationController {
     }
 
     disconnect() {
-        this.commit();
-        this.closeEditor();
+        this.editors?.disconnect();
         if (this.writeTimer) this.writeInput();
         this.listeners?.forEach(([target, name, listener, capture]) => target.removeEventListener(name, listener, capture));
         this.unsubscribe?.();
@@ -97,6 +101,11 @@ export default class SheetComponentController extends ApplicationController {
 
     render() {
         this.renderer.render();
+    }
+
+    editorRegistered() {
+        this.renderer.invalidate();
+        this.render();
     }
 
     changed() {
@@ -281,9 +290,12 @@ export default class SheetComponentController extends ApplicationController {
         return [(event) => this.structure.menuKey(event), this.rangeKey, this.navigationKey, this.editingKey];
     }
 
+    // A cell waiting for an app's edit takes no keys but moving away.
     keydown(event) {
         if (this.editing || event.target !== this.grid) return;
-        for (const handler of this.keyHandlers) {
+        const { row, col } = this.selection.focus;
+        const handlers = this.editors.pendingAt(row, col) ? [this.navigationKey] : this.keyHandlers;
+        for (const handler of handlers) {
             if (handler.call(this, event)) {
                 event.preventDefault();
                 return;
@@ -386,8 +398,13 @@ export default class SheetComponentController extends ApplicationController {
             this.edit(row, col);
             return true;
         }
+        // Space toggles yes/no
+        if (event.key === " " && this.model.columns[col]?.type === "boolean") {
+            this.edit(row, col);
+            return true;
+        }
         // Typing starts editing, with what's typed
-        if (event.key.length === 1 && this.editable(col)) {
+        if (event.key.length === 1 && this.editors.startsWithTyping(col)) {
             this.edit(row, col, event.key);
             return true;
         }
@@ -495,91 +512,15 @@ export default class SheetComponentController extends ApplicationController {
 
     // --- Editing ---
 
-    editable(col) {
-        const column = this.model.columns[col];
-        return !!column && !column.readonly;
+    get editing() {
+        return this.editors.open;
     }
 
-    // Edits a cell in an input lying over it (outside the drawn rows, which are
-    // drawn again on scroll). Typed replaces the value, else it's kept with the
-    // caret at its end.
     edit(row, col, typed = null) {
-        if (this.editing || !this.editable(col)) return;
-        const column = this.model.columns[col];
-        const data = this.model.rows[row];
-
-        this.renderer.scrollIntoView(row, col);
-        const box = this.renderer.cellBox(row, col);
-        if (!box) return;
-
-        const original = data ? formatValue(column.type, data[column.key], this.model.locale, column) : "";
-        const input = document.createElement("input");
-        input.type = "text";
-        input.className = "mensa-sheet__editor";
-        input.setAttribute("aria-label", column.label);
-        input.value = typed ?? original;
-        const style = getComputedStyle(this.renderer.cellAt(row, col));
-        Object.assign(input.style, {
-            fontFamily: style.fontFamily,
-            fontSize: style.fontSize,
-            textAlign: style.textAlign,
-            top: `${box.top}px`,
-            left: `${box.left}px`,
-            width: `${box.width}px`,
-            height: `${box.height}px`,
-        });
-
-        this.editing = { row, col, input, original };
-        input.addEventListener("keydown", (event) => this.editorKeydown(event));
-        input.addEventListener("blur", () => this.commit());
-        this.renderer.scroller.appendChild(input);
-        input.focus({ preventScroll: true });
-        input.setSelectionRange(input.value.length, input.value.length);
+        this.editors.edit(row, col, typed);
     }
 
-    editorKeydown(event) {
-        event.stopPropagation();
-        switch (event.key) {
-            case "Enter":
-                event.preventDefault();
-                this.commit();
-                this.focusGrid();
-                return this.move(1, 0);
-            case "Tab": {
-                event.preventDefault();
-                this.commit();
-                this.focusGrid();
-                const next = this.tabTarget(event.shiftKey);
-                return next && this.select(next.row, next.col);
-            }
-            case "Escape":
-                event.preventDefault();
-                this.cancel();
-                return this.focusGrid();
-        }
-    }
-
-    // Saves what's typed into the model when it changed. A value in the empty
-    // row below the last adds a row.
     commit() {
-        const editing = this.closeEditor();
-        if (!editing || editing.input.value === editing.original) return;
-
-        const column = this.model.columns[editing.col];
-        const data = this.model.rows[editing.row];
-        if (!column) return;
-        this.model.setCells([{ rowId: data ? data.id : null, key: column.key, text: editing.input.value }]);
-    }
-
-    cancel() {
-        this.closeEditor();
-    }
-
-    closeEditor() {
-        const editing = this.editing;
-        if (!editing) return null;
-        this.editing = null;
-        editing.input.remove();
-        return editing;
+        this.editors.commit();
     }
 }

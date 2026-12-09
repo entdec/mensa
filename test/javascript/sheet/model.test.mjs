@@ -586,3 +586,42 @@ test("extraTypes null means text only", () => {
   assert.deepEqual(model.extraTypes, ["text"])
   assert.equal(model.columns[model.columnIndex(model.addColumn(0, {}))].type, "text")
 })
+
+test("a parse option reads pasted and typed text for the columns it takes, refusing counts as skipped", () => {
+  const model = new SheetModel({
+    columns: [
+      { key: "question", label: "Question", type: "text" },
+      { key: "rating", label: "Rating", type: "stars" }
+    ],
+    rows: [{ id: "a", question: "One", rating: 4 }],
+    // undefined: read as usual; null: refused; else {value}
+    parse: (column, text) => {
+      if (column.type !== "stars") return undefined
+      return /^\d$/.test(text) ? { value: Number(text) } : null
+    }
+  })
+
+  let result = model.paste({ row: 0, col: 0 }, [["Uno", "2"], ["Dos", "lots"]])
+  assert.equal(result.skipped, 1)
+  assert.deepEqual(model.rows.map((row) => [row.question, row.rating]), [["Uno", 2], ["Dos", undefined]])
+
+  // One value over a range: each refused cell is skipped
+  result = model.paste({ top: 0, left: 1, bottom: 1, right: 1 }, [["many"]])
+  assert.equal(result.skipped, 2)
+  assert.equal(model.rows[0].rating, 2)
+
+  // A row of only refused values below the last isn't added
+  result = model.paste({ row: 2, col: 1 }, [["many"], ["more"]])
+  assert.equal(result.skipped, 2)
+  assert.equal(model.rows.length, 2)
+
+  // Empty text clears without asking
+  model.paste({ row: 0, col: 1 }, [[""]])
+  assert.equal(model.rows[0].rating, undefined)
+
+  model.setCells([{ rowId: "a", key: "rating", text: "5" }, { rowId: "a", key: "question", text: "Eins" }])
+  assert.equal(model.rows[0].rating, 5)
+  model.setCells([{ rowId: "a", key: "rating", text: "five" }])
+  assert.equal(model.rows[0].rating, 5)
+  assert.equal(model.rows[0].question, "Eins")
+})

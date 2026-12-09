@@ -711,6 +711,115 @@ class SheetTest < ApplicationSystemTestCase
     assert_equal "Question 1", cell(0, 0).text
   end
 
+  test "a long text cell shows its first line and edits in a larger field over the cell" do
+    visit sheet_url(types: 1)
+
+    assert_cell 0, 3, "Comes in a box"
+    cell(0, 3).double_click
+    editor = find("textarea.mensa-sheet__editor")
+    assert_equal "Comes in a box\nWith a manual", editor.value
+    assert_operator editor.rect.height, :>, cell(0, 3).rect.height
+    assert_operator editor.rect.width, :>=, cell(0, 3).rect.width
+
+    type :enter, "And a cable"
+    assert_selector "textarea.mensa-sheet__editor"
+    type [:control, :enter]
+    assert_no_selector ".mensa-sheet__editor"
+    assert_cell 0, 3, "Comes in a box"
+
+    cell(1, 3).click
+    type "Fragile", :escape
+    assert_no_selector ".mensa-sheet__editor"
+    assert_cell 1, 3, ""
+
+    click_button "Save"
+    assert_equal "Comes in a box\nWith a manual\nAnd a cable", result["rows"][0]["notes"]
+  end
+
+  test "a choice cell edits with a select of its options' labels and submits the value" do
+    visit sheet_url(types: 1)
+
+    assert_cell 0, 4, "Medium"
+    cell(0, 4).click
+    type :enter
+    select = find("select.mensa-sheet__editor")
+    assert_equal ["", "Small", "Medium", "Large"], select.all("option", visible: :all).map { |option| option.text(:all) }
+    assert_equal "m", select.value
+    select.find("option", text: "Large").select_option
+
+    assert_no_selector ".mensa-sheet__editor"
+    assert_cell 0, 4, "Large"
+    click_button "Save"
+    assert_equal "l", result["rows"][0]["size"]
+  end
+
+  test "Space toggles a yes/no cell, in one step that undoes" do
+    visit sheet_url(types: 1)
+
+    assert_cell 0, 5, "✓"
+    assert_equal "yes", cell(0, 5)["aria-label"]
+    assert_cell 1, 5, ""
+    assert_equal "no", cell(1, 5)["aria-label"]
+
+    cell(0, 5).click
+    type :space
+    assert_cell 0, 5, ""
+    assert_no_selector ".mensa-sheet__editor"
+    type :enter
+    assert_cell 0, 5, "✓"
+    type [:control, "z"]
+    assert_cell 0, 5, ""
+
+    click_button "Save"
+    assert_equal false, result["rows"][0]["in_stock"]
+  end
+
+  test "a date cell shows the date as Dutch writes it and submits it as ISO" do
+    visit sheet_url(locale: "nl")
+
+    assert_cell 0, 2, "31-12-2026"
+    cell(1, 2).click
+    type "15-1-2027", :enter
+    assert_cell 1, 2, "15-01-2027"
+
+    click_button "Save"
+    assert_equal ["2026-12-31", "2027-01-15"], result["rows"].first(2).map { |row| row["due"] }
+  end
+
+  test "an editor the app registers draws its cells, edits them and reads what's pasted" do
+    visit sheet_url(types: 1)
+
+    assert_cell 0, 6, "★★★★"
+    cell(1, 6).click
+    type :enter
+    assert_cell 1, 6, "★★★"
+    assert_no_selector ".mensa-sheet__editor"
+
+    paste "2"
+    assert_cell 1, 6, "★★"
+    paste "lots"
+    assert_cell 1, 6, "★★"
+    assert_selector ".mensa-sheet__status", text: "1 cell didn't fit"
+
+    click_button "Save"
+    assert_equal [4, 2], result["rows"].first(2).map { |row| row["rating"] }
+  end
+
+  test "a column of an editor the app hasn't registered shows its value as text and doesn't edit" do
+    visit sheet_url(types: 1)
+
+    assert_cell 0, 7, "box.png"
+    cell(0, 7).double_click
+    assert_no_selector ".mensa-sheet__editor"
+    type :enter
+    type "x"
+    assert_no_selector ".mensa-sheet__editor"
+
+    paste "crate.png"
+    assert_selector ".mensa-sheet__status", text: "1 cell didn't fit"
+    assert_cell 0, 7, "box.png"
+  end
+
   private
 
   def stored_widths
@@ -745,6 +854,10 @@ class SheetTest < ApplicationSystemTestCase
 
   def cell(row, col)
     find(".mensa-sheet td[data-row='#{row}'][data-col='#{col}']")
+  end
+
+  def assert_cell(row, col, text)
+    assert_selector ".mensa-sheet td[data-row='#{row}'][data-col='#{col}']", exact_text: text
   end
 
   def type(*keys)

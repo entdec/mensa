@@ -1,6 +1,8 @@
 # A form with a sheet of questions. Create reads the sheet back with
 # Mensa::Sheet.parse and shows what it read under the form again.
 # ?extra=1 allows extra columns, ?readonly=1 adds a readonly column,
+# ?types=1 columns of the other types, one of the app's editor (stars, which
+# the view registers) and one of an editor that isn't registered (image),
 # ?sortable=0 turns off moving and sorting rows and ?rows=10000 fills the sheet
 # with that many rows.
 class SheetsController < ApplicationController
@@ -34,6 +36,15 @@ class SheetsController < ApplicationController
       {key: "due", label: "Due", type: :date}
     ]
     columns << {key: "code", label: "Code", type: :text, readonly: true} if params[:readonly].present?
+    if params[:types].present?
+      columns.push(
+        {key: "notes", label: "Notes", type: :long_text},
+        {key: "size", label: "Size", type: :choice, options: [["s", "Small"], ["m", "Medium"], ["l", "Large"]]},
+        {key: "in_stock", label: "In stock", type: :boolean},
+        {key: "rating", label: "Rating", type: :stars},
+        {key: "photo", label: "Photo", type: :image}
+      )
+    end
     columns
   end
   helper_method :columns
@@ -56,8 +67,9 @@ class SheetsController < ApplicationController
 
     keys = ["id", *columns.map { |column| column[:key] }]
     [
-      {"id" => "1", "question" => "What does it cost?", "price" => 12.5, "due" => "2026-12-31", "code" => "A1"},
-      {"id" => "2", "question" => "Is it in stock?", "price" => 3, "code" => "B2"},
+      {"id" => "1", "question" => "What does it cost?", "price" => 12.5, "due" => "2026-12-31", "code" => "A1",
+       "notes" => "Comes in a box\nWith a manual", "size" => "m", "in_stock" => true, "rating" => 4, "photo" => "box.png"},
+      {"id" => "2", "question" => "Is it in stock?", "price" => 3, "code" => "B2", "in_stock" => false},
       {"question" => "When does it ship?", "due" => "2027-01-15", "code" => "C3"}
     ].map { |row| row.slice(*keys) }
   end

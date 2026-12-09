@@ -1,4 +1,4 @@
-<%= form_with scope: :list, url: sheet_path(request.query_parameters.slice("extra", "readonly", "rows", "sortable")), id: "sheet-form", data: {turbo: false}, class: "flex flex-col gap-4" do |f| %>
+<%= form_with scope: :list, url: sheet_path(request.query_parameters.slice("extra", "readonly", "rows", "sortable", "types")), id: "sheet-form", data: {turbo: false}, class: "flex flex-col gap-4" do |f| %>
   <%= sheet f, :sheet, columns: columns, rows: @rows, extra_columns: extra_columns?, extra_types: SheetsController::EXTRA_TYPES, sortable: sortable?, label: "Questions" %>
 
   <div>
@@ -9,3 +9,14 @@
 <% if @result %>
   <pre id="result" class="mt-4 text-xs"><%= @result %></pre>
 <% end %>
+
+<script type="module">
+  import { registerSheetEditor } from "mensa/sheet"
+
+  // An editor of the app's: a rating drawn as stars, edited to 3, a pasted digit read
+  registerSheetEditor("stars", {
+    render(value) { return "★".repeat(value) },
+    edit(value, cell) { return Promise.resolve(3) },
+    paste(text) { return /^\d$/.test(text.trim()) ? Number(text) : undefined }
+  })
+</script>

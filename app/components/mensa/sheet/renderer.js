@@ -1,4 +1,5 @@
 import { formatValue } from "mensa/sheet/values";
+import { sheetEditor } from "mensa/sheet";
 
 // Draws a sheet's model as a grid: the header, and only the rows in view
 // (plus OVERSCAN either side) between two spacers that keep the scroll height.
@@ -13,6 +14,7 @@ import { formatValue } from "mensa/sheet/values";
 // resize at their right edge and, with options.sortable, the row numbers a
 // handle to drag; the controller handles them.
 const OVERSCAN = 10;
+const BUILT_IN_TYPES = ["text", "long_text", "number", "date", "choice", "boolean"];
 const COLUMN_WIDTH = "12rem";
 const ROW_NUMBER_WIDTH = "4.5rem";
 const CHEVRON =
@@ -245,7 +247,7 @@ export class SheetRenderer {
         }
 
         const value = data ? data[column.key] : undefined;
-        td.textContent = formatValue(column.type, value, this.model.locale, column);
+        this.renderValue(td, column, value);
 
         if (data && this.model.invalid(data.id, column.key)) {
             td.classList.add("mensa-sheet__cell--invalid");
@@ -255,6 +257,41 @@ export class SheetRenderer {
 
         this.markSelection(td, row, col);
         return td;
+    }
+
+    // A cell's value as its type shows it: yes as a check (named yes or no),
+    // long text's first line, an app's editor by its render. A value kept as
+    // typed shows as text.
+    renderValue(td, column, value) {
+        if (column.type === "boolean" && typeof value === "boolean") {
+            td.textContent = value ? "✓" : "";
+            td.setAttribute("aria-label", formatValue("boolean", value, this.model.locale));
+            return;
+        }
+        const empty = value === undefined || value === null || value === "";
+        const editor = !empty && !BUILT_IN_TYPES.includes(column.type) && sheetEditor(column.type);
+        if (editor?.render) {
+            try {
+                const shown = editor.render(value);
+                if (shown instanceof Node) td.replaceChildren(shown);
+                else td.textContent = shown ?? "";
+                return;
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        const text = typeof value === "object" && !empty ? JSON.stringify(value) : formatValue(column.type, value, this.model.locale, column);
+        if (column.type !== "long_text") {
+            td.textContent = text;
+            return;
+        }
+        const lines = text.split(/\r\n|\r|\n/);
+        td.textContent = lines[0];
+        if (lines.length > 1) {
+            td.classList.add("mensa-sheet__cell--more");
+            td.setAttribute("aria-label", text);
+        }
     }
 
     // Updates only what's selected, on the cells drawn, and marks the

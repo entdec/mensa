@@ -73,12 +73,31 @@ mensa-sheet {
     @apply text-right;
 }
 
+.mensa-sheet__cell--boolean {
+    @apply text-center;
+}
+
+/* Long text shows its first line; more lines are hinted at. */
+.mensa-sheet__cell--more::after {
+    content: " …";
+    @apply text-gray-400 dark:text-gray-500;
+}
+
 .mensa-sheet__cell--readonly {
     @apply text-gray-500 dark:text-gray-400;
 }
 
 .mensa-sheet__editor {
     @apply absolute z-[4] m-0 box-border rounded-none border-0 bg-white dark:bg-gray-800 px-3 py-0 text-sm text-gray-900 dark:text-gray-100 ring-2 ring-inset ring-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500;
+}
+
+/* Long text's field: larger than the cell, at least 3 lines, growing to a cap. */
+.mensa-sheet__editor--textarea {
+    @apply py-1.5 leading-5 resize-none shadow-lg max-h-64 overflow-auto;
+}
+
+.mensa-sheet__editor--select {
+    @apply px-2;
 }
 
 .mensa-sheet__status {

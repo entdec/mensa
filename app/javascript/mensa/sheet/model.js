@@ -50,8 +50,12 @@ function keyFrom (label) {
 }
 
 export class SheetModel {
-  constructor ({ columns = [], rows = [], extraColumns = false, extraTypes = ["text"], locale = "en", columnLabel } = {}) {
+  // parse(column, text), when given, reads a non-empty text typed or pasted into a column before the
+  // built-in types do: undefined leaves it to them, null refuses it (a paste counts it as skipped), else it
+  // returns {value}. Apps' editors read what's pasted through it.
+  constructor ({ columns = [], rows = [], extraColumns = false, extraTypes = ["text"], locale = "en", columnLabel, parse } = {}) {
     this.extraColumns = !!extraColumns
+    this.parseHook = parse
     this.extraTypes = (extraTypes || ["text"]).map(String)
     this.locale = locale
     this.columnLabel = columnLabel || ((n) => "Column " + n)
@@ -123,8 +127,12 @@ export class SheetModel {
       const row = change.rowId === null || change.rowId === undefined ? newRow : this._rows[this.rowIndex(change.rowId)]
       if (!row) continue
 
-      const value = "value" in change && !("text" in change) ? change.value : this._parse(column, change.text)
-      edits.set(row, column.key, value)
+      if ("value" in change && !("text" in change)) {
+        edits.set(row, column.key, change.value)
+        continue
+      }
+      const read = this._read(column, change.text)
+      if (read) edits.set(row, column.key, read.value)
     }
 
     const addedRows = edits.hasValueIn(newRow) ? [newRow] : []
@@ -150,7 +158,7 @@ export class SheetModel {
   // Pastes a grid of texts from {row, col}, or into a range {top, left, bottom, right}: one value fills the
   // range. The row may be the one below the last. Rows are added past the last, columns past the last when
   // extra columns are allowed. Returns the number of values that couldn't be pasted (into a readonly column,
-  // or past the last column).
+  // past the last column, or refused by the parse option).
   paste (at, grid) {
     const range = "top" in at ? at : { top: at.row, left: at.col, bottom: at.row, right: at.col }
     // A fill passes over readonly cells without counting them: only a pasted grid's values are skipped.
@@ -189,8 +197,15 @@ export class SheetModel {
       }
     }
 
+    // Each text read for its column first: what's refused is skipped, and adds no row
+    const reads = grid.map((cells) => cells.map((text, j) => {
+      if (!targets[j]) return null
+      const read = this._read(targets[j], text)
+      if (!read) skipped++
+      return read
+    }))
     let lastRow = -1
-    grid.forEach((cells, i) => { if (cells.some((text, j) => targets[j] && !isEmpty(text))) lastRow = i })
+    reads.forEach((cells, i) => { if (cells.some((read, j) => read && !isEmpty(grid[i][j]))) lastRow = i })
 
     const addedRows = []
     const ids = new Set()
@@ -205,10 +220,7 @@ export class SheetModel {
         addedRows.push(row)
       }
 
-      grid[i].forEach((text, j) => {
-        const column = targets[j]
-        if (column) edits.set(row, column.key, this._parse(column, text))
-      })
+      reads[i].forEach((read, j) => { if (read) edits.set(row, targets[j].key, read.value) })
     }
 
     this._change({ addedColumns, addedRows, edits })
@@ -427,6 +439,16 @@ export class SheetModel {
   _parse (column, text) {
     const { value } = parseValue(column.type, text, this.locale, column)
     return value === null ? undefined : value
+  }
+
+  // A text typed or pasted as {value}, or null when the parse option refuses it.
+  _read (column, text) {
+    if (this.parseHook && !isEmpty(text) && String(text).trim() !== "") {
+      const read = this.parseHook(column, String(text))
+      if (read === null) return null
+      if (read !== undefined) return { value: isEmpty(read.value) ? undefined : read.value }
+    }
+    return { value: this._parse(column, text) }
   }
 
   // Applies prepared cell edits, with rows added at the end and columns added at their index.
