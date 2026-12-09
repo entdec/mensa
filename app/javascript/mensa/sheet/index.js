@@ -4,9 +4,10 @@
 //
 //   registerSheetEditor("image", {
 //     render(value) { /* an element or a string for the cell */ },
-//     edit(value, cell) { /* a promise of the new value, null to cancel */ },
+//     edit(value, cell, typed) { /* a promise of the new value, null to cancel */ },
 //     paste(text) { /* a pasted string to a value, undefined to refuse */ },
-//     text(value) { /* the value as copied */ }
+//     text(value) { /* the value as copied */ },
+//     typing: true // typing in a selected cell starts edit, with the character typed
 //   })
 //
 // Sheets on the page draw again when one is registered (the event

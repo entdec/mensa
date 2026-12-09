@@ -13,6 +13,8 @@
   `Mensa::Sheet.parse`; a value that doesn't fit its type is kept as typed
   and marked. The app's `errors:` mark cells and rows. Formulas aren't
   supported yet.
+- An editor of your own registered with `typing: true` starts on a character
+  typed in a selected cell: its `edit(value, cell, typed)` gets the character.
 
 - A saved view without an owner (`user_id` nil), shown to everyone, has no
   menu: nobody can rename or delete it, as the views controller only finds the

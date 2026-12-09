@@ -11,7 +11,8 @@ import { sheetEditor } from "mensa/sheet";
 // open is the field over the cell while one is; pending the app's edits
 // waited for (by row id and column key), whose cells take no keys, paste or
 // clearing until they're done.
-// Typing a character in a selected cell of these starts editing with it
+// Typing a character in a selected cell of these, or of an app's editor
+// registered with typing: true, starts editing with it
 const TYPED_TYPES = ["text", "long_text", "number", "date"];
 const LONG_TEXT_WIDTH = 320;
 
@@ -90,6 +91,7 @@ export class SheetEditors {
 
     startsWithTyping(col) {
         const column = this.model.columns[col];
+        if (editKind(column) === "app") return !!sheetEditor(column.type).typing;
         return this.editable(col) && TYPED_TYPES.includes(column.type);
     }
 
@@ -114,7 +116,7 @@ export class SheetEditors {
         if (this.open || this.pendingAt(row, col)) return;
         const kind = editKind(this.model.columns[col]);
         if (kind === "toggle") return this.toggle(row, col);
-        if (kind === "app") return this.editByApp(row, col);
+        if (kind === "app") return this.editByApp(row, col, typed);
         if (kind) this.openField(kind, row, col, typed);
     }
 
@@ -126,9 +128,11 @@ export class SheetEditors {
         this.model.setCells([{ rowId: data ? data.id : null, key: column.key, value: value !== true }]);
     }
 
-    // The app's edit gets the value and the cell; what it resolves with is
-    // stored, null (or a failure) cancels. Several may be waited for at once.
-    editByApp(row, col) {
+    // The app's edit gets the value, the cell and the character typed to start
+    // it (null when opened otherwise), which replaces the value; what it
+    // resolves with is stored, null (or a failure) cancels. Several may be
+    // waited for at once.
+    editByApp(row, col, typed = null) {
         const column = this.model.columns[col];
         const data = this.model.rows[row];
         const editor = sheetEditor(column.type);
@@ -149,7 +153,7 @@ export class SheetEditors {
         };
         let result;
         try {
-            result = Promise.resolve(editor.edit(data ? data[column.key] : undefined, this.sheet.renderer.cellAt(row, col)));
+            result = Promise.resolve(editor.edit(data ? data[column.key] : undefined, this.sheet.renderer.cellAt(row, col), typed));
         } catch (error) {
             result = Promise.reject(error);
         }

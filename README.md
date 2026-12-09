@@ -719,11 +719,17 @@ import { registerSheetEditor } from "mensa/sheet"
 
 registerSheetEditor("image", {
   render(value) { /* an element or a string for the cell */ },
-  edit(value, cell) { /* resolves with the new value, or null to cancel */ return promise },
+  edit(value, cell, typed) { /* resolves with the new value, or null to cancel */ return promise },
   paste(text) { /* a pasted string to a value, or undefined to refuse */ },
-  text(value) { /* the value as copied */ }
+  text(value) { /* the value as copied */ },
+  typing: true // optional: typing in a selected cell starts edit
 })
 ```
+
+Enter, F2 and a double click start `edit` with `typed` null. With `typing:
+true`, typing a character in a selected cell starts it too, with `typed` the
+character, which replaces the value (as in the built-in fields); without it,
+typing doesn't edit the cell.
 
 A column of type `image` then uses it; registered after the sheet is shown,
 the sheet draws again. Unregistered, the value shows as text and isn't
