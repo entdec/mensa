@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    mensa (0.11.4)
+    mensa (0.12.0)
       csv
       importmap-rails
       pagy (>= 43)
