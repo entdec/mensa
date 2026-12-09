@@ -7,7 +7,8 @@ import { SheetMenu } from "mensa/components/sheet/menu";
 // under the config's storageKey.
 //
 // Rows are inserted, moved and deleted; columns sorted by, moved, and extra
-// ones added, renamed, retyped and deleted. What's acted on is selected.
+// ones added, retyped and deleted, and renamed in their header (a double
+// click, or F2 on the selected column). What's acted on is selected.
 const MIN_WIDTH_REM = 3;
 
 export class SheetStructure {
@@ -24,6 +25,7 @@ export class SheetStructure {
         return [
             [sheet.grid, "click", (event) => this.menuButtonClick(event)],
             [sheet.grid, "pointerdown", (event) => this.pointerdown(event)],
+            [sheet.grid, "dblclick", (event) => this.headerDoubleClick(event)],
             [sheet.element, "contextmenu", (event) => this.contextMenu(event)],
             [sheet.renderer.scroller, "scroll", () => this.scrolled(), { passive: true }],
         ];
@@ -48,7 +50,9 @@ export class SheetStructure {
 
     // The buttons and handles in headers and row numbers, which don't select.
     isControl(element) {
-        return !!element.closest?.(".mensa-sheet__menu-button, .mensa-sheet__drag-handle, .mensa-sheet__resize");
+        return !!element.closest?.(
+            ".mensa-sheet__menu-button, .mensa-sheet__drag-handle, .mensa-sheet__resize, .mensa-sheet__header-input",
+        );
     }
 
     // Whole rows selected by row (their numbers, or their menu): in a sheet
@@ -177,7 +181,6 @@ export class SheetStructure {
         if (column.extra) {
             items.push(
                 { separator: true },
-                { label: t.rename || "Rename column", action: () => this.renameColumn(key) },
                 {
                     group: t.type || "Column type",
                     items: this.model.extraTypes.map((type) => ({
@@ -258,22 +261,64 @@ export class SheetStructure {
         this.sheet.selectTarget({ kind: "column", col: this.model.columnIndex(key) }, false);
     }
 
-    // A field in the menu: Enter, or clicking elsewhere, renames (a blank
-    // label doesn't); Escape doesn't.
+    // An extra column's header, double-clicked, is renamed in place.
+    headerDoubleClick(event) {
+        if (this.isControl(event.target)) return;
+        const target = this.sheet.targetOf(event);
+        if (target?.kind !== "column") return;
+        event.preventDefault();
+        this.renameColumn(this.model.columns[target.col]?.key);
+    }
+
+    // F2 on a selected column (Ctrl+Space, or its header) renames it.
+    renameKey(event) {
+        if (event.key !== "F2" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+        if (!this.sheet.selection.column) return false;
+        const column = this.model.columns[this.sheet.selection.focus.col];
+        if (!column?.extra) return false;
+        this.renameColumn(column.key);
+        return true;
+    }
+
+    // The header's label becomes a field: Enter, Tab or clicking elsewhere
+    // renames (a blank name keeps the label), Escape keeps the label. Focus
+    // goes back to the sheet, unless the click went elsewhere.
     renameColumn(key) {
         const index = this.model.columnIndex(key);
         const column = this.model.columns[index];
-        const anchor = this.header(index);
-        if (!column || !anchor) return;
-        this.menu.prompt({
-            label: this.i18n.rename || "Rename column",
-            value: column.label,
-            save: (label) => {
-                if (label.trim()) this.model.renameColumn(key, label);
-            },
+        const th = this.header(index);
+        const label = th?.querySelector(".mensa-sheet__header-label");
+        if (!column?.extra || !label || this.renaming) return;
+        this.sheet.commit();
+        this.menu.close(false);
+
+        const field = document.createElement("input");
+        field.type = "text";
+        field.className = "mensa-sheet__header-input";
+        field.setAttribute("aria-label", this.i18n.column_name || "Column name");
+        field.value = column.label;
+        this.renaming = field;
+        const finish = (save, refocus) => {
+            if (this.renaming !== field) return;
+            this.renaming = null;
+            const text = field.value.trim();
+            if (refocus) this.sheet.focusGrid();
+            field.remove();
+            label.hidden = false;
+            if (save && text && text !== column.label) this.model.renameColumn(key, text);
+        };
+        field.addEventListener("keydown", (event) => {
+            event.stopPropagation();
+            if (event.key === "Enter" || event.key === "Tab" || event.key === "Escape") {
+                event.preventDefault();
+                finish(event.key !== "Escape", true);
+            }
         });
-        this.menu.place(anchor);
-        this.rememberScroll();
+        field.addEventListener("blur", () => finish(true, false));
+        label.hidden = true;
+        th.insertBefore(field, label);
+        field.focus({ preventScroll: true });
+        field.select();
     }
 
     // A column with data is deleted only when confirmed; its width goes too.

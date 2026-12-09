@@ -1,9 +1,7 @@
 // The sheet's one popover menu: the row's or the column's actions, opened
 // under what it's for. Items are buttons (role menuitem, or menuitemradio
 // with checked); the arrows, Home and End move between them, Enter and Space
-// activate one, Escape and Tab close the menu. A prompt (renaming) shows a
-// field in the menu instead, Enter or a click elsewhere saving and Escape
-// cancelling.
+// activate one, Escape and Tab close the menu.
 //
 // open(items, anchor, {label, opener}) takes items as
 //   {label, action, checked?} | {separator: true} | {group: label, items: [...]}
@@ -23,9 +21,7 @@ export class SheetMenu {
             if (this.element.contains(event.target)) return;
             // The button that opened it closes it on its click
             if (this.opener && this.opener.contains(event.target)) return;
-            const save = this.pendingSave;
             this.close(false);
-            save?.();
         };
         host.appendChild(this.element);
     }
@@ -107,7 +103,6 @@ export class SheetMenu {
 
     keydown(event) {
         event.stopPropagation();
-        if (event.target.matches?.(".mensa-sheet__menu-input")) return;
 
         const items = this.items();
         const index = items.indexOf(document.activeElement);
@@ -133,41 +128,9 @@ export class SheetMenu {
         }
     }
 
-    // A field in the menu, for a value to type: Enter gives it to save,
-    // Escape closes the menu without.
-    prompt({ label, value, save }) {
-        const field = document.createElement("input");
-        field.type = "text";
-        field.className = "mensa-sheet__menu-input";
-        field.setAttribute("aria-label", label);
-        field.value = value;
-        this.pendingSave = () => save(field.value);
-        field.addEventListener("keydown", (event) => {
-            if (event.key === "Enter") {
-                event.preventDefault();
-                const text = field.value;
-                this.close(true);
-                save(text);
-            } else if (event.key === "Escape") {
-                event.preventDefault();
-                this.close(true);
-            }
-        });
-        const heading = document.createElement("div");
-        heading.className = "mensa-sheet__menu-heading";
-        heading.setAttribute("aria-hidden", "true");
-        heading.textContent = label;
-        this.element.replaceChildren(heading, field);
-        this.element.hidden = false;
-        document.addEventListener("pointerdown", this.outside, true);
-        field.focus({ preventScroll: true });
-        field.select();
-    }
-
     close(refocus) {
         if (!this.isOpen) return;
         this.element.hidden = true;
-        this.pendingSave = null;
         this.element.replaceChildren();
         this.opener?.setAttribute("aria-expanded", "false");
         this.opener = null;

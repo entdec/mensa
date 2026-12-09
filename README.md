@@ -690,14 +690,17 @@ columns `parse` returned. A declared extra column may be renamed, retyped
 
 The arrows, Home and End move the selected cell; Shift with the arrows (or
 dragging, or Shift-click) selects a range, and clicking a column's header or a
-row's number selects all of it. Enter, F2 or typing edits a cell: Enter saves
+row's number selects all of it (Ctrl+Space the selected cell's column). An
+extra column is renamed in its header: double-click it, or press F2 on the
+selected column; Enter, Tab or clicking elsewhere saves, Escape cancels.
+Enter, F2 or typing edits a cell: Enter saves
 and goes down, Tab right (and on to the next row, wrapping), Escape cancels.
 Delete and Backspace clear the range. Cmd/Ctrl+C, X and V copy, cut and paste
 tab-separated text (from and to Excel, Numbers or Google Sheets), adding rows
 (and, with `extra_columns`, columns) as needed; one value pasted over a range
 fills it. Cmd/Ctrl+Z undoes, Shift+Cmd/Ctrl+Z or Ctrl+Y redoes. Shift+F10 or
 the context menu key opens the menu of the selected row or column, which has
-every action. Typing in the empty row below the last adds a row. Columns'
+the other actions. Typing in the empty row below the last adds a row. Columns'
 widths are dragged at their edge and kept in the browser.
 
 ### Errors

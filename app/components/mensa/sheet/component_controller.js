@@ -332,7 +332,13 @@ export default class SheetComponentController extends ApplicationController {
     // Handlers in turn, until one takes the key (returns true). Ranges,
     // clipboard and menus add theirs before these.
     get keyHandlers() {
-        return [(event) => this.structure.menuKey(event), this.rangeKey, this.navigationKey, this.editingKey];
+        return [
+            (event) => this.structure.menuKey(event),
+            (event) => this.structure.renameKey(event),
+            this.rangeKey,
+            this.navigationKey,
+            this.editingKey,
+        ];
     }
 
     // A cell waiting for an app's edit takes no keys but moving away.
@@ -356,6 +362,11 @@ export default class SheetComponentController extends ApplicationController {
         const command = event.ctrlKey || event.metaKey;
         const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
 
+        // Ctrl+Space selects the focused cell's column
+        if (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && key === " ") {
+            this.selectTarget({ kind: "column", col: this.selection.focus.col }, false);
+            return true;
+        }
         if (command && !event.altKey) {
             if (key === "z") return this.undoOrRedo(event.shiftKey ? "redo" : "undo");
             if (key === "y" && !event.shiftKey) return this.undoOrRedo("redo");

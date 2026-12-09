@@ -26,7 +26,7 @@ nl:
       delete_rows: Rijen verwijderen
       add_left: Kolom links invoegen
       add_right: Kolom rechts invoegen
-      rename: Kolom hernoemen
+      column_name: Kolomnaam
       type: Kolomtype
       move_left: Naar links
       move_right: Naar rechts

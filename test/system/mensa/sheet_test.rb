@@ -610,13 +610,13 @@ class SheetTest < ApplicationSystemTestCase
     choose_in_menu "Kolom rechts invoegen"
     assert_selector ".mensa-sheet th[data-col='3']", text: "Kolom 4"
 
-    open_column_menu 3
-    choose_in_menu "Kolom hernoemen"
-    field = find(".mensa-sheet__menu input")
+    find(".mensa-sheet th[data-col='3']").double_click
+    field = find(".mensa-sheet th[data-col='3'] input")
     assert_equal "Kolom 4", field.value
     field.fill_in with: "Notes"
     field.send_keys :enter
     assert_selector ".mensa-sheet th[data-col='3']", text: "Notes"
+    assert_no_selector ".mensa-sheet th input"
 
     open_column_menu 3
     within(".mensa-sheet__menu") do
@@ -659,11 +659,10 @@ class SheetTest < ApplicationSystemTestCase
     open_column_menu 2
     choose_in_menu "Insert column left"
     assert_equal %w[Question Price Column\ 4 Due], column_labels
-    open_column_menu 2
-    choose_in_menu "Rename column"
-    find(".mensa-sheet__menu input").send_keys "Other", :escape
+    find(".mensa-sheet th[data-col='2']").double_click
+    find(".mensa-sheet th[data-col='2'] input").send_keys "Other", :escape
 
-    assert_no_selector ".mensa-sheet__menu"
+    assert_no_selector ".mensa-sheet th input"
     assert_equal %w[Question Price Column\ 4 Due], column_labels
   end
 
@@ -713,9 +712,10 @@ class SheetTest < ApplicationSystemTestCase
 
     open_column_menu 0
     within(".mensa-sheet__menu") { assert_no_text "Kolom verwijderen" }
-    choose_in_menu "Kolom hernoemen"
-    find(".mensa-sheet__menu input").fill_in with: "Vraag"
-    find(".mensa-sheet__menu input").send_keys :enter
+    type :escape
+    find(".mensa-sheet th[data-col='0']").double_click
+    find(".mensa-sheet th[data-col='0'] input").fill_in with: "Vraag"
+    find(".mensa-sheet th[data-col='0'] input").send_keys :enter
     open_column_menu 0
     choose_in_menu "Kolom rechts invoegen"
     assert_equal %w[Vraag Kolom\ 2], column_labels
@@ -807,13 +807,38 @@ class SheetTest < ApplicationSystemTestCase
 
     open_column_menu 2
     choose_in_menu "Insert column right"
-    open_column_menu 3
-    choose_in_menu "Rename column"
-    find(".mensa-sheet__menu input").fill_in with: "Notes"
+    find(".mensa-sheet th[data-col='3']").double_click
+    find(".mensa-sheet th[data-col='3'] input").fill_in with: "Notes"
     cell(1, 0).click
 
-    assert_no_selector ".mensa-sheet__menu"
+    assert_no_selector ".mensa-sheet th input"
     assert_selector ".mensa-sheet th[data-col='3']", text: "Notes"
+    assert_selected 1, 0
+  end
+
+  test "Ctrl+Space selects the column and F2 renames it in its header, Tab saving" do
+    visit sheet_url(extra: 1)
+
+    open_column_menu 2
+    choose_in_menu "Insert column right"
+    cell(1, 3).click
+    type [:control, :space]
+    type :f2
+    field = find(".mensa-sheet th[data-col='3'] input")
+    assert_equal "Column 4", field.value
+    field.send_keys "Notes", :tab
+
+    assert_selector ".mensa-sheet th[data-col='3']", text: "Notes"
+    assert evaluate_script("document.activeElement === document.querySelector('.mensa-sheet table')")
+  end
+
+  test "a known column's header doesn't rename, nor F2 on it" do
+    visit sheet_url(extra: 1)
+
+    find(".mensa-sheet th[data-col='0']").double_click
+    assert_no_selector ".mensa-sheet th input"
+    type :f2
+    assert_no_selector ".mensa-sheet th input"
   end
 
   test "a deleted column's width is no longer kept" do

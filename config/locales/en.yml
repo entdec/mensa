@@ -26,7 +26,7 @@ en:
       delete_rows: Delete rows
       add_left: Insert column left
       add_right: Insert column right
-      rename: Rename column
+      column_name: Column name
       type: Column type
       move_left: Move left
       move_right: Move right

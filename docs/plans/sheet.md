@@ -118,7 +118,8 @@ and returns `columns` and `rows` (hashes), or raises `Mensa::Sheet::Invalid`. Th
 
 - **Known** columns (given by the app): may be moved, not deleted, renamed or retyped. `required: true` marks an
   empty cell in a filled row. `readonly: true` shows but doesn't edit (an id, a computed value).
-- **Extra** columns (`extra_columns: true`): the column header's menu has Add column left and right, Rename, Type
+- **Extra** columns (`extra_columns: true`): renamed in their header (double-click it, or F2 on the selected column,
+  Ctrl+Space selecting it); the header's menu has Add column left and right, Type
   (of `extra_types`), Move and Delete. Deleting one with data asks first. A new column's label is "Column N" until
   renamed. Changing a type keeps the values; those that don't fit are marked.
 - Without known columns (`columns: []`, `extra_columns: true`) every column is the user's: the sheet starts with
