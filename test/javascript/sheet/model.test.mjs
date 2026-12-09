@@ -652,3 +652,24 @@ test("a locked option makes columns, or rows' cells, as readonly for setCells, c
   assert.equal(model.paste({ top: 0, left: 0, bottom: 1, right: 1 }, [["x"]]).skipped, 0)
   assert.deepEqual(model.rows.map((row) => [row.question, row.photo]), [["x", "box.png"], ["Two", "bag.png"]])
 })
+
+test("a sheet with extra columns and none given starts with one extra column, not an undoable step", () => {
+  const model = new SheetModel({ columns: [], rows: [], extraColumns: true, extraTypes: ["text", "number"], columnLabel: (n) => "Kolom " + n })
+  assert.deepEqual(model.columns, [{ key: "kolom_1", label: "Kolom 1", type: "text", extra: true }])
+  assert.equal(model.canUndo, false)
+
+  model.renameColumn("kolom_1", "Vraag")
+  model.addColumn(1)
+  assert.deepEqual(model.columns.map((column) => column.label), ["Vraag", "Kolom 2"])
+})
+
+test("a sheet without extra columns and none given stays without columns", () => {
+  assert.deepEqual(new SheetModel({ columns: [] }).columns, [])
+})
+
+test("the last column can't be deleted", () => {
+  const model = new SheetModel({ columns: [], extraColumns: true })
+  assert.throws(() => model.deleteColumn("column_1"), /last column/)
+  assert.equal(model.columns.length, 1)
+  assert.equal(model.canUndo, false)
+})

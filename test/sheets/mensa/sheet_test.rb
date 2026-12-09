@@ -228,5 +228,15 @@ module Mensa
     def with_extra(type)
       json(columns: base_columns + [{"key" => "notes", "label" => "Notes", "type" => type, "extra" => true}])
     end
+
+    test "parse without known columns reads every column as the user's" do
+      json = {columns: [{key: "kolom_1", label: "Vraag", type: "text", extra: true}],
+              rows: [{id: "r_1", kolom_1: "Wat kost het?"}]}.to_json
+      data = Sheet.parse(json, columns: [], extra_columns: true)
+
+      assert_equal ["kolom_1"], data.columns.map(&:key)
+      assert data.columns.first.extra
+      assert_equal "Wat kost het?", data.rows.first["kolom_1"]
+    end
   end
 end

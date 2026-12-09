@@ -6,7 +6,8 @@
 # (image),
 # A "fout" question and a negative price come back with errors.
 # ?sortable=0 turns off moving and sorting rows and ?rows=10000 fills the sheet
-# with that many rows, ?one_column=1 leaves only the question column.
+# with that many rows, ?one_column=1 leaves only the question column, ?no_columns=1
+# none (with ?extra=1, only the user's).
 # Saved, the sheet is shown again with the columns and rows parse returned, so
 # extra columns stay.
 class SheetsController < ApplicationController
@@ -48,6 +49,7 @@ class SheetsController < ApplicationController
   end
 
   def columns
+    return [] if params[:no_columns].present?
     return [{key: "question", label: "Question", type: :text, required: true}] if params[:one_column].present?
 
     columns = [
@@ -82,6 +84,7 @@ class SheetsController < ApplicationController
 
   # The third row has no id: the sheet gives it one.
   def given_rows
+    return [] if params[:no_columns].present?
     if params[:rows].present?
       return (1..params[:rows].to_i).map { |n| {"id" => n.to_s, "question" => "Question #{n}", "price" => n} }
     end

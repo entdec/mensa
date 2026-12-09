@@ -186,9 +186,14 @@ export class SheetStructure {
                         action: () => this.model.retypeColumn(key, type),
                     })),
                 },
-                { separator: true },
-                { label: t.delete_column || "Delete column", action: () => this.deleteColumn(key) },
             );
+            // The last column stays: a sheet has at least one
+            if (this.sheet.columnCount > 1) {
+                items.push(
+                    { separator: true },
+                    { label: t.delete_column || "Delete column", action: () => this.deleteColumn(key) },
+                );
+            }
         }
         const anchor = opener || this.header(col) || this.renderer.scroller;
         this.openMenu(items, anchor, t.column_menu, opener);

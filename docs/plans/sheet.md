@@ -121,6 +121,8 @@ and returns `columns` and `rows` (hashes), or raises `Mensa::Sheet::Invalid`. Th
 - **Extra** columns (`extra_columns: true`): the column header's menu has Add column left and right, Rename, Type
   (of `extra_types`), Move and Delete. Deleting one with data asks first. A new column's label is "Column N" until
   renamed. Changing a type keeps the values; those that don't fit are marked.
+- Without known columns (`columns: []`, `extra_columns: true`) every column is the user's: the sheet starts with
+  one, "Column 1", to rename and add to. A sheet keeps at least one column: the last has no Delete.
 - Widths are dragged at the header's edge and kept per sheet in the browser, as the table keeps its column order.
 
 ### Rows

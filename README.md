@@ -621,6 +621,9 @@ the form submits. The options:
   retyped. A column given with `extra: true` is an extra column: give back the
   extra columns `parse` returned (or you stored) with the rows, or they and
   their values are gone on the next save.
+  With `columns: []` every column is the user's: the sheet starts with one
+  ("Column 1") to rename and add to. A sheet always keeps one column, so the
+  last can't be deleted.
 - `sortable:` (default true) lets rows be dragged and sorted by a column.
 - `errors:` as below, `label:` the grid's accessible name (by default the
   attribute's name) and `height:` a CSS length for the sheet's height.

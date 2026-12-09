@@ -63,6 +63,11 @@ export class SheetModel {
     this.columnLabel = columnLabel || ((n) => "Column " + n)
 
     this._columns = columns.map((column) => ({ ...column }))
+    // A sheet of only the user's columns starts with one, to rename and add to: a sheet has at least one column.
+    if (this.extraColumns && this._columns.length === 0) {
+      const label = this.columnLabel(1)
+      this._columns.push({ key: this._uniqueKey(keyFrom(label), []), label, type: this._defaultExtraType(), extra: true })
+    }
     this._rows = []
     const seen = new Set()
     for (const given of rows) {
@@ -387,6 +392,7 @@ export class SheetModel {
 
   deleteColumn (key) {
     const column = this._extraColumn(key)
+    if (this._columns.length === 1) throw new Error("The last column can't be deleted")
     const index = this.columnIndex(key)
     const values = this._rows.filter((row) => key in row).map((row) => ({ row, value: row[key] }))
 

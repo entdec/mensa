@@ -700,6 +700,29 @@ class SheetTest < ApplicationSystemTestCase
     assert_no_selector ".mensa-sheet th[data-col='3']"
   end
 
+  test "a sheet of only the user's columns starts with one, renamed, added to and submitted" do
+    visit sheet_url(extra: 1, no_columns: 1, locale: "nl")
+    assert_equal %w[Kolom\ 1], column_labels
+
+    open_column_menu 0
+    within(".mensa-sheet__menu") { assert_no_text "Kolom verwijderen" }
+    choose_in_menu "Kolom hernoemen"
+    find(".mensa-sheet__menu input").fill_in with: "Vraag"
+    find(".mensa-sheet__menu input").send_keys :enter
+    open_column_menu 0
+    choose_in_menu "Kolom rechts invoegen"
+    assert_equal %w[Vraag Kolom\ 2], column_labels
+
+    cell(0, 0).click
+    type "Wat kost het?", :enter
+    click_button "Save"
+
+    assert_equal [{"key" => "kolom_1", "label" => "Vraag", "type" => "text", "extra" => true},
+      {"key" => "kolom_2", "label" => "Kolom 2", "type" => "text", "extra" => true}], result["columns"]
+    assert_equal "Wat kost het?", result["rows"][0]["kolom_1"]
+    assert_equal %w[Vraag Kolom\ 2], column_labels
+  end
+
   test "Shift+F10 opens the selected cell's column menu, a whole row's the row menu" do
     visit sheet_url
 
