@@ -117,13 +117,15 @@ export function formatValue (type, value, locale, column = null) {
 }
 
 // Tab-separated text as Excel writes it: cells with a tab, newline or quote are quoted, quotes doubled.
-export function parseTSV (text) {
+// A quote that is never closed is read as the text it is: nothing is dropped.
+export function parseTSV (text, literal = new Set()) {
   const rows = []
   let row = []
   let cell = ""
   let quoted = false
   let atCellStart = true
   let pending = false
+  let quoteStart = -1
 
   for (let i = 0; i < text.length; i++) {
     const char = text[i]
@@ -132,8 +134,9 @@ export function parseTSV (text) {
     if (quoted) {
       if (char === '"' && text[i + 1] === '"') { cell += '"'; i++ } else if (char === '"') quoted = false
       else cell += char
-    } else if (char === '"' && atCellStart) {
+    } else if (char === '"' && atCellStart && !literal.has(i)) {
       quoted = true
+      quoteStart = i
       atCellStart = false
     } else if (char === "\t") {
       row.push(cell); cell = ""; atCellStart = true
@@ -146,6 +149,8 @@ export function parseTSV (text) {
       atCellStart = false
     }
   }
+
+  if (quoted) return parseTSV(text, new Set([...literal, quoteStart]))
 
   if (pending) { row.push(cell); rows.push(row) }
   return rows

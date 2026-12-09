@@ -76,9 +76,11 @@ test("parseTSV edge cases", () => {
   assert.deepEqual(parseTSV("a\rb\rc"), [["a"], ["b"], ["c"]])
   assert.deepEqual(parseTSV("a\t"), [["a", ""]])
   assert.deepEqual(parseTSV("a\t\nb\t"), [["a", ""], ["b", ""]])
-  // A lone quote opens a quoted cell that never closes: an empty cell, as Excel reads it.
-  assert.deepEqual(parseTSV('"'), [[""]])
-  assert.deepEqual(parseTSV('"\tb'), [["\tb"]])
+  // A quote that is never closed is read literally; what follows is parsed as usual.
+  assert.deepEqual(parseTSV('"'), [['"']])
+  assert.deepEqual(parseTSV('"abc'), [['"abc']])
+  assert.deepEqual(parseTSV('a\t"b\tc\nd'), [["a", '"b', "c"], ["d"]])
+  assert.deepEqual(parseTSV('"ok"\t"abc\nd'), [["ok", '"abc'], ["d"]])
 })
 
 test("toTSV quotes and round-trips", () => {
