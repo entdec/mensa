@@ -543,3 +543,46 @@ test("a range cleared twice, or cells set to what they were, add no step", () =>
   assert.equal(model.rows[0].price, 3)
   assert.equal(model.canUndo, false)
 })
+
+test("row ids are strings: a number given is kept as its string and found by it", () => {
+  const model = new SheetModel({ columns: COLUMNS, rows: [{ id: 5, question: "Five" }, { id: "5", question: "Also five" }] })
+
+  assert.equal(model.rows[0].id, "5")
+  assert.match(model.rows[1].id, /^r_[0-9a-z]{8}$/)
+
+  model.setCells([{ rowId: "5", key: "question", text: "Vijf" }])
+  assert.equal(model.rows[0].question, "Vijf")
+  assert.equal(model.rowIndex(5), 0)
+  assert.equal(model.toJSON().rows[0].id, "5")
+})
+
+test("one value filled over a range passes over readonly cells without skipping them", () => {
+  const model = sheet()
+  const result = model.paste({ top: 0, left: 1, bottom: 1, right: 2 }, [["4"]])
+
+  assert.deepEqual(result, { skipped: 0 })
+  assert.deepEqual(model.rows.slice(0, 2).map((row) => [row.price, row.code]), [[4, "X1"], [4, "X2"]])
+  assert.deepEqual(model.paste({ row: 0, col: 2 }, [["Y"]]), { skipped: 1 })
+})
+
+test("retyping a number column to text writes the numbers without grouping", () => {
+  const model = new SheetModel({
+    columns: [{ key: "amount", label: "Amount", type: "number", extra: true }],
+    rows: [{ id: "a", amount: 1234.5 }, { id: "b", amount: 1000000 }],
+    extraColumns: true,
+    extraTypes: ["text", "number"],
+    locale: "nl"
+  })
+
+  model.retypeColumn("amount", "text")
+  assert.deepEqual(model.rows.map((row) => row.amount), ["1234,5", "1000000"])
+
+  model.retypeColumn("amount", "number")
+  assert.deepEqual(model.rows.map((row) => row.amount), [1234.5, 1000000])
+})
+
+test("extraTypes null means text only", () => {
+  const model = sheet({ extraColumns: true, extraTypes: null })
+  assert.deepEqual(model.extraTypes, ["text"])
+  assert.equal(model.columns[model.columnIndex(model.addColumn(0, {}))].type, "text")
+})

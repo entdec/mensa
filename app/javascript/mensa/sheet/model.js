@@ -52,7 +52,7 @@ function keyFrom (label) {
 export class SheetModel {
   constructor ({ columns = [], rows = [], extraColumns = false, extraTypes = ["text"], locale = "en", columnLabel } = {}) {
     this.extraColumns = !!extraColumns
-    this.extraTypes = extraTypes.map(String)
+    this.extraTypes = (extraTypes || ["text"]).map(String)
     this.locale = locale
     this.columnLabel = columnLabel || ((n) => "Column " + n)
 
@@ -61,8 +61,9 @@ export class SheetModel {
     const seen = new Set()
     for (const given of rows) {
       const row = { ...given }
-      if (isEmpty(row.id) || seen.has(String(row.id))) row.id = this._newId(seen)
-      seen.add(String(row.id))
+      // Row ids are strings: an id given as a number is kept as its string.
+      row.id = isEmpty(row.id) || seen.has(String(row.id)) ? this._newId(seen) : String(row.id)
+      seen.add(row.id)
       this._rows.push(row)
     }
 
@@ -81,7 +82,7 @@ export class SheetModel {
 
   rowIndex (rowId) {
     if (!this._rowIndexes) this._rowIndexes = new Map(this._rows.map((row, index) => [row.id, index]))
-    const index = this._rowIndexes.get(rowId)
+    const index = this._rowIndexes.get(String(rowId))
     return index === undefined ? -1 : index
   }
 
@@ -152,7 +153,9 @@ export class SheetModel {
   // or past the last column).
   paste (at, grid) {
     const range = "top" in at ? at : { top: at.row, left: at.col, bottom: at.row, right: at.col }
-    if (grid.length === 1 && grid[0].length === 1) {
+    // A fill passes over readonly cells without counting them: only a pasted grid's values are skipped.
+    const fill = grid.length === 1 && grid[0].length === 1 && (range.bottom > range.top || range.right > range.left)
+    if (fill) {
       const height = Math.max(range.bottom - range.top + 1, 1)
       const width = Math.max(range.right - range.left + 1, 1)
       grid = Array.from({ length: height }, () => Array(width).fill(grid[0][0]))
@@ -179,7 +182,7 @@ export class SheetModel {
       }
 
       if (!column || column.readonly) {
-        skipped += grid.filter((cells) => !isEmpty(cells[j])).length
+        if (!(fill && column)) skipped += grid.filter((cells) => !isEmpty(cells[j])).length
         targets.push(null)
       } else {
         targets.push(column)
@@ -335,7 +338,9 @@ export class SheetModel {
       const value = row[key]
       if (!convert || isEmpty(value) || typeof value === "object") continue
 
-      const text = formatValue(before, value, this.locale, column)
+      const text = before === "number" && typeof value === "number"
+        ? plainNumber(value, this.locale)
+        : formatValue(before, value, this.locale, column)
       const after = this._parse({ ...column, type }, text)
       if (after !== value) changed.push({ row, before: value, after })
     }
@@ -503,6 +508,12 @@ export class SheetModel {
     while (taken.has(`${base}_${n}`)) n++
     return `${base}_${n}`
   }
+}
+
+// A number as the locale writes its decimals, without grouping (1234,5 in nl), as values.js reads it back.
+function plainNumber (number, locale) {
+  const language = String(locale || "en").toLowerCase().startsWith("nl") ? "nl" : "en"
+  return new Intl.NumberFormat(language, { useGrouping: false, maximumFractionDigits: 20 }).format(number)
 }
 
 function collatorFor (locale) {
