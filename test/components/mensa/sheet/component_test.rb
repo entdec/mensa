@@ -76,12 +76,17 @@ class SheetComponentTest < ViewComponent::TestCase
     assert_equal "nl", config["locale"]
     assert_equal "Kolom %{n}", config["i18n"]["column_label"]
     assert_equal "Rij hierboven invoegen", config["i18n"]["insert_above"]
+    assert_equal "1 cel paste niet", config["i18n"]["not_fitted_one"]
+    assert_equal "%{count} cellen pasten niet", config["i18n"]["not_fitted_other"]
+    assert_equal "Klembord", config["i18n"]["clipboard"]
   end
 
   test "the config has the English labels" do
     render_inline(component)
     assert_equal "Column %{n}", config["i18n"]["column_label"]
-    assert_equal "%{count} cells didn't fit", config["i18n"]["not_fitted"]
+    assert_equal "1 cell didn't fit", config["i18n"]["not_fitted_one"]
+    assert_equal "%{count} cells didn't fit", config["i18n"]["not_fitted_other"]
+    assert_equal "Clipboard", config["i18n"]["clipboard"]
   end
 
   test "the input's value parses back to the same rows" do

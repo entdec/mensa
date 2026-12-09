@@ -35,7 +35,9 @@ en:
       type_choice: Choice
       type_boolean: Yes/no
       confirm_delete_column: This column has data. Delete it anyway?
-      not_fitted: "%{count} cells didn't fit"
+      not_fitted_one: "1 cell didn't fit"
+      not_fitted_other: "%{count} cells didn't fit"
+      clipboard: Clipboard
       invalid: Doesn't fit this column's type
       required: Required
     tour:

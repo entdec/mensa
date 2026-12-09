@@ -35,7 +35,9 @@ nl:
       type_choice: Keuze
       type_boolean: Ja/nee
       confirm_delete_column: Deze kolom bevat gegevens. Toch verwijderen?
-      not_fitted: "%{count} cellen pasten niet"
+      not_fitted_one: "1 cel paste niet"
+      not_fitted_other: "%{count} cellen pasten niet"
+      clipboard: Klembord
       invalid: Past niet bij het type van deze kolom
       required: Verplicht
     tour:

@@ -257,14 +257,43 @@ class SheetTest < ApplicationSystemTestCase
     visit sheet_url
 
     cell(0, 1).click
-    paste "1\t2027-01-01\tmore"
+    paste "1\t2027-01-01\tmore\n2\t2027-01-02\tless"
 
     assert_equal "1", cell(0, 1).text
     assert_equal "01/01/2027", cell(0, 2).text
-    assert_selector ".mensa-sheet [role='status'].mensa-sheet__status", text: "1 cells didn't fit"
+    assert_selector ".mensa-sheet [role='status'].mensa-sheet__status", text: "2 cells didn't fit"
 
     type "5", :enter
     assert_no_selector ".mensa-sheet__status", text: /\S/
+  end
+
+  test "one cell that didn't fit is said in the singular, and said again on the same paste" do
+    visit sheet_url
+
+    cell(0, 1).click
+    paste "1\t2027-01-01\tmore"
+    assert_selector ".mensa-sheet__status", exact_text: "1 cell didn't fit"
+
+    paste "1\t2027-01-01\tmore"
+    assert_selector ".mensa-sheet__status", exact_text: "1 cell didn't fit"
+  end
+
+  test "a readonly cell that didn't fit is said too" do
+    visit sheet_url(readonly: 1)
+
+    cell(0, 3).click
+    paste "Z9"
+    assert_selector ".mensa-sheet__status", exact_text: "1 cell didn't fit"
+    assert_equal "A1", cell(0, 3).text
+  end
+
+  test "the hidden clipboard field is named and out of the tab order" do
+    visit sheet_url
+
+    field = find(".mensa-sheet__clipboard", visible: :all)
+    assert_equal "-1", field[:tabindex]
+    assert_equal "Questions", field["aria-label"]
+    assert_nil field["aria-hidden"]
   end
 
   test "pasting wider than the sheet adds columns when extra columns are allowed" do
@@ -316,6 +345,30 @@ class SheetTest < ApplicationSystemTestCase
 
     assert_equal "What does it cost?", cell(1, 0).text
     assert_equal "mensa-sheet__table", evaluate_script("document.activeElement.className")
+  end
+
+  test "copying the empty row below the last leaves the clipboard alone" do
+    visit sheet_url
+
+    cell(3, 0).click
+    data = clipboard_event("copy")
+    assert_equal "", data["text"]
+    assert_equal false, data["prevented"]
+
+    data = clipboard_event("cut")
+    assert_equal false, data["prevented"]
+  end
+
+  test "Shift+Delete and Shift+Backspace clear the range too" do
+    visit sheet_url
+
+    cell(0, 0).click
+    type [:shift, :delete]
+    assert_equal "", cell(0, 0).text
+
+    cell(1, 0).click
+    type [:shift, :backspace]
+    assert_equal "", cell(1, 0).text
   end
 
   test "Delete clears the range" do
@@ -397,7 +450,7 @@ class SheetTest < ApplicationSystemTestCase
       const event = new ClipboardEvent(arguments[0], {bubbles: true, cancelable: true})
       Object.defineProperty(event, "clipboardData", {value: data})
       document.activeElement.dispatchEvent(event)
-      return {text: data.getData("text/plain"), html: data.getData("text/html")}
+      return {text: data.getData("text/plain"), html: data.getData("text/html"), prevented: event.defaultPrevented}
     JS
   end
 

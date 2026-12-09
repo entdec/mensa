@@ -76,6 +76,7 @@ export default class SheetComponentController extends ApplicationController {
         this.listeners?.forEach(([target, name, listener, capture]) => target.removeEventListener(name, listener, capture));
         this.unsubscribe?.();
         this.renderer?.disconnect();
+        cancelAnimationFrame(this.sayFrame);
         this.status?.remove();
         this.clipboard?.remove();
     }
@@ -272,7 +273,7 @@ export default class SheetComponentController extends ApplicationController {
     }
 
     // Shift with the arrows, Home or End extends the range; Delete and
-    // Backspace clear it; Ctrl/Cmd+Z undoes, with Shift (or Ctrl+Y) redoes.
+    // Backspace (with Shift too) clear it; Ctrl/Cmd+Z undoes, with Shift (or Ctrl+Y) redoes.
     // Ctrl/Cmd+C, X and V are left to the browser, which sends the clipboard's
     // events (through a field of its own, see clipboardTarget).
     rangeKey(event) {
@@ -290,6 +291,11 @@ export default class SheetComponentController extends ApplicationController {
         }
         if (event.altKey) return false;
 
+        if (key === "Delete" || key === "Backspace") {
+            this.model.clear(this.range());
+            return true;
+        }
+
         if (event.shiftKey) {
             const { focus } = this.selection;
             const to = {
@@ -302,11 +308,6 @@ export default class SheetComponentController extends ApplicationController {
             }[key];
             if (!to) return false;
             this.select(to[0], to[1], { extend: true });
-            return true;
-        }
-
-        if (key === "Delete" || key === "Backspace") {
-            this.model.clear(this.range());
             return true;
         }
         return false;
@@ -382,7 +383,7 @@ export default class SheetComponentController extends ApplicationController {
         const field = document.createElement("textarea");
         field.className = "mensa-sheet__clipboard";
         field.tabIndex = -1;
-        field.setAttribute("aria-hidden", "true");
+        field.setAttribute("aria-label", this.config.label || this.i18n.clipboard || "Clipboard");
         field.addEventListener("blur", () => (field.value = ""));
         this.element.appendChild(field);
         return field;
@@ -408,12 +409,14 @@ export default class SheetComponentController extends ApplicationController {
     }
 
     // The range's values as shown, as tab-separated text and as an HTML table
-    // (for word processors). The empty row below the last isn't copied.
+    // (for word processors). The empty row below the last isn't copied: a
+    // range of only that leaves the clipboard as it was.
     copy(event) {
         if (!this.ownsClipboard(event)) return false;
         const { top, left, bottom, right } = this.range();
         const columns = this.model.columns.slice(left, right + 1);
         const rows = this.model.rows.slice(top, bottom + 1);
+        if (!rows.length || !columns.length) return false;
         const grid = rows.map((data) => columns.map((column) => formatValue(column.type, data[column.key], this.model.locale, column)));
 
         event.clipboardData.setData("text/plain", toTSV(grid));
@@ -445,7 +448,7 @@ export default class SheetComponentController extends ApplicationController {
         } else {
             this.render();
         }
-        if (skipped > 0) this.say((this.i18n.not_fitted || "%{count} cells didn't fit").replace("%{count}", skipped));
+        if (skipped > 0) this.say(this.notFitted(skipped));
     }
 
     htmlTable(grid) {
@@ -455,9 +458,19 @@ export default class SheetComponentController extends ApplicationController {
         return `<table>${rows.join("")}</table>`;
     }
 
-    // A message in the sheet's status line, until the next change.
+    notFitted(count) {
+        const one = this.i18n.not_fitted_one || "1 cell didn't fit";
+        const other = this.i18n.not_fitted_other || "%{count} cells didn't fit";
+        return (count === 1 ? one : other).replace("%{count}", count);
+    }
+
+    // A message in the sheet's status line, until the next change. Cleared
+    // first and written a frame later, so the same message is announced again.
     say(message) {
-        if (this.status && this.status.textContent !== message) this.status.textContent = message;
+        if (!this.status) return;
+        cancelAnimationFrame(this.sayFrame);
+        this.status.textContent = "";
+        if (message) this.sayFrame = requestAnimationFrame(() => (this.status.textContent = message));
     }
 
     // --- Editing ---
