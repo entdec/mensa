@@ -1,0 +1,58 @@
+# A form with a sheet of questions. Create reads the sheet back with
+# Mensa::Sheet.parse and shows what it read under the form again.
+# ?extra=1 allows extra columns, ?readonly=1 adds a readonly column and
+# ?rows=10000 fills the sheet with that many rows.
+class SheetsController < ApplicationController
+  EXTRA_TYPES = %i[text number date].freeze
+
+  def show
+    @rows = given_rows
+  end
+
+  def create
+    data = Mensa::Sheet.parse(params.dig(:list, :sheet), columns: Mensa::Sheet.columns(columns),
+      extra_columns: extra_columns?, extra_types: EXTRA_TYPES)
+    @rows = data.rows
+    @result = JSON.pretty_generate(
+      columns: data.columns.map { |column| column.to_h.slice("key", "label", "type", "extra") },
+      rows: data.rows
+    )
+    render :show
+  rescue Mensa::Sheet::Invalid => e
+    @rows = given_rows
+    @result = e.message
+    render :show
+  end
+
+  private
+
+  def columns
+    columns = [
+      {key: "question", label: "Question", type: :text, required: true},
+      {key: "price", label: "Price", type: :number},
+      {key: "due", label: "Due", type: :date}
+    ]
+    columns << {key: "code", label: "Code", type: :text, readonly: true} if params[:readonly].present?
+    columns
+  end
+  helper_method :columns
+
+  def extra_columns?
+    params[:extra].present?
+  end
+  helper_method :extra_columns?
+
+  # The third row has no id: the sheet gives it one.
+  def given_rows
+    if params[:rows].present?
+      return (1..params[:rows].to_i).map { |n| {"id" => n.to_s, "question" => "Question #{n}", "price" => n} }
+    end
+
+    keys = ["id", *columns.map { |column| column[:key] }]
+    [
+      {"id" => "1", "question" => "What does it cost?", "price" => 12.5, "due" => "2026-12-31", "code" => "A1"},
+      {"id" => "2", "question" => "Is it in stock?", "price" => 3, "code" => "B2"},
+      {"question" => "When does it ship?", "due" => "2027-01-15", "code" => "C3"}
+    ].map { |row| row.slice(*keys) }
+  end
+end

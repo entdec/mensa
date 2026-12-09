@@ -13,6 +13,7 @@ Rails.application.routes.draw do
   resources :default_filtered_users, only: :index
   resources :users_export_with_password, only: :index
   resources :form_embedded_users, only: %i[index create]
+  resource :sheet, only: %i[show create]
 
   mount Mensa::Engine => "/mensa"
 end

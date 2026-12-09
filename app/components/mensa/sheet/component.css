@@ -46,3 +46,36 @@ mensa-sheet {
 .mensa-sheet__cell--error {
     @apply bg-red-50 dark:bg-red-900 text-red-800 dark:text-red-200;
 }
+
+.mensa-sheet__table {
+    table-layout: fixed;
+}
+
+.mensa-sheet__table:focus {
+    @apply outline-none;
+}
+
+/* The renderer reads the row height once: keep it fixed. */
+.mensa-sheet__row {
+    height: 2rem;
+}
+
+.mensa-sheet__row > * {
+    @apply h-8 py-0 align-middle;
+}
+
+.mensa-sheet__spacer > td {
+    @apply p-0 border-0;
+}
+
+.mensa-sheet__cell--number {
+    @apply text-right;
+}
+
+.mensa-sheet__cell--readonly {
+    @apply text-gray-500 dark:text-gray-400;
+}
+
+.mensa-sheet__editor {
+    @apply absolute z-[6] m-0 box-border rounded-none border-0 bg-white dark:bg-gray-800 px-3 py-0 text-sm text-gray-900 dark:text-gray-100 ring-2 ring-inset ring-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500;
+}

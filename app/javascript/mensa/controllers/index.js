@@ -45,6 +45,9 @@ application.register("mensa-tree", TreeComponentController);
 import CellsComponentController from "mensa/components/cells/component_controller";
 application.register("mensa-cells", CellsComponentController);
 
+import SheetComponentController from "mensa/components/sheet/component_controller";
+application.register("mensa-sheet", SheetComponentController);
+
 import CopyableComponentController from "mensa/components/copyable/component_controller";
 application.register("mensa-copyable", CopyableComponentController);
 
