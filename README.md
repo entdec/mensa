@@ -27,6 +27,7 @@ Features:
 - [X] Trees of rows, folding and paged by whole branches
 - [X] Editing in cells, and keyboard commands on the selected row
 - [X] A pane beside the rows, to draw against them
+- [X] Sheets: a spreadsheet-like form field, with paste from Excel, undo and extra columns
 
 ## Usage
 
@@ -579,6 +580,132 @@ column :age do
   attribute "EXTRACT(YEAR FROM AGE(born_on))::int" # here born_on is used internally, so we ned to select is
 end
 ```
+
+## Sheets
+
+A sheet is a spreadsheet-like editor that is a form field: the user edits rows
+and columns of values, and the form submits the whole sheet as JSON. There's
+no endpoint or class behind it: the page decides when to save, and an error
+comes back by rendering the form again.
+
+```erb
+<%= form_with model: @list do |f| %>
+  <%= sheet f, :sheet,
+        columns: [
+          {key: "question", label: "Question", type: :text, required: true},
+          {key: "price", label: "Price", type: :number},
+          {key: "category", label: "Category", type: :choice, options: ["General", "Payments"]}
+        ],
+        rows: @list.rows,                      # [{"id" => "1", "question" => "…"}, …]
+        extra_columns: true,                   # the user may add columns
+        extra_types: [:text, :number, :date],  # of these types
+        errors: @list.sheet_errors,            # {"row id" => {"column key" => "message"}}
+        label: "Questions", height: "24rem" %>
+<% end %>
+```
+
+`sheet(form, attribute, **options)`, or `sheet(name: "list[sheet]", **options)`
+without a form builder, renders a `<mensa-sheet>` element and the hidden input
+the form submits. The options:
+
+- `columns:` the known columns, each `key:`, `label:`, `type:` and optionally
+  `required:` (an empty cell in a filled row is marked), `readonly:` (shown,
+  not edited) and `options:` for a `choice` (values, or `[value, label]`
+  pairs).
+- `rows:` hashes with an `id` and a value per column key.
+- `extra_columns:` (default false) lets the user add, rename, retype and
+  delete columns of their own; `extra_types:` (default `[:text]`) are the
+  types they may choose. Known columns can be moved, never deleted, renamed or
+  retyped.
+- `sortable:` (default true) lets rows be dragged and sorted by a column.
+- `errors:` as below, `label:` the grid's accessible name and `height:` a CSS
+  length for the sheet's height.
+
+Types are `text`, `long_text` (its first line is shown, edited in a larger
+field; Enter is a new line, Cmd/Ctrl+Enter saves), `number` (a decimal comma
+or point), `date` (written as the locale does, submitted as an ISO date),
+`choice`, `boolean` (a check; Space toggles) and the name of an editor you
+register. A value that doesn't fit its type is kept as the string typed and
+marked, never dropped. Formulas aren't supported: a cell starting with `=` is
+text.
+
+### What comes back
+
+The hidden input holds, after every change, the whole sheet:
+
+```json
+{
+  "columns": [
+    {"key": "question", "label": "Question", "type": "text"},
+    {"key": "note", "label": "Note", "type": "text", "extra": true}
+  ],
+  "rows": [{"id": "r_8f2k1", "question": "…", "note": "…"}]
+}
+```
+
+Read it back with `Mensa::Sheet.parse`, which checks the shape, that the known
+columns are all there by key and type (their label is the declared one), and
+that extra columns are allowed and of an allowed type; it returns `columns`
+and `rows` (hashes), or raises `Mensa::Sheet::Invalid`:
+
+```ruby
+data = Mensa::Sheet.parse(params.dig(:list, :sheet),
+  columns: Mensa::Sheet.columns(columns), extra_columns: true, extra_types: [:text, :number, :date])
+data.rows # [{"id" => "r_8f2k1", "question" => "…"}, …]
+```
+
+- Rows' ids come back as strings, whatever they were given as; a row given
+  without one gets one in the browser. Empty trailing rows are left out.
+- The keys of a row that aren't columns are left out.
+- Numbers come as numbers, dates as ISO dates, yes/no as booleans, a choice as
+  its value.
+- The hidden input fires a bubbling `change` event after each change, for an
+  app's unsaved-changes tracking.
+- The input is written when the form's `submit` event fires, so use
+  `form.requestSubmit()`: a programmatic `form.submit()` fires no event and
+  may miss the last 150 ms of edits.
+- A page restored from Turbo's cache rebuilds the sheet from the server's
+  data, not from what was edited.
+
+### Keys
+
+The arrows, Home and End move the selected cell; Shift with the arrows (or
+dragging, or Shift-click) selects a range, and clicking a column's header or a
+row's number selects all of it. Enter, F2 or typing edits a cell: Enter saves
+and goes down, Tab right (and on to the next row, wrapping), Escape cancels.
+Delete and Backspace clear the range. Cmd/Ctrl+C, X and V copy, cut and paste
+tab-separated text (from and to Excel, Numbers or Google Sheets), adding rows
+(and, with `extra_columns`, columns) as needed; one value pasted over a range
+fills it. Cmd/Ctrl+Z undoes, Shift+Cmd/Ctrl+Z or Ctrl+Y redoes. Shift+F10 or
+the context menu key opens the menu of the selected row or column, which has
+every action. Typing in the empty row below the last adds a row. Columns'
+widths are dragged at their edge and kept in the browser.
+
+### Errors
+
+The app's `errors:` are `{"<row id>" => {"<column key>" => "message",
+"_row" => "message"}}`. A cell's error marks the cell, shows its message on
+hover and is in its accessible description; a `_row` error marks the row's
+number. An error stays until its cell (for `_row`, any cell of the row) is
+edited. Errors never block submitting, nor do the sheet's own marks (a value
+that doesn't fit, a required cell left empty).
+
+### Editors of your own
+
+```js
+import { registerSheetEditor } from "mensa/sheet"
+
+registerSheetEditor("image", {
+  render(value) { /* an element or a string for the cell */ },
+  edit(value, cell) { /* resolves with the new value, or null to cancel */ return promise },
+  paste(text) { /* a pasted string to a value, or undefined to refuse */ },
+  text(value) { /* the value as copied */ }
+})
+```
+
+A column of type `image` then uses it; registered after the sheet is shown,
+the sheet draws again. Unregistered, the value shows as text and isn't
+edited.
 
 ## Development
 

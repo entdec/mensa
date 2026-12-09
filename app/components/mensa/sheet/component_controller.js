@@ -44,10 +44,11 @@ export default class SheetComponentController extends ApplicationController {
         // A page restored from Turbo's cache has the grid drawn already
         this.element
             .querySelectorAll(
-                ":scope > .mensa-sheet__scroller, :scope > .mensa-sheet__status, :scope > .mensa-sheet__clipboard, :scope > .mensa-sheet__menu",
+                ":scope > .mensa-sheet__scroller, :scope > .mensa-sheet__status, :scope > .mensa-sheet__clipboard, :scope > .mensa-sheet__menu, :scope > .mensa-sheet__error-messages",
             )
             .forEach((element) => element.remove());
         this.structure = new SheetStructure(this);
+        this.errors = this.readErrors(this.config.errors);
         this.renderer = new SheetRenderer(this.element, this.model, {
             i18n: this.i18n,
             label: this.config.label,
@@ -56,6 +57,7 @@ export default class SheetComponentController extends ApplicationController {
             range: () => this.range(),
             widths: () => this.structure.widths,
             pending: (row, col) => this.editors.pendingAt(row, col),
+            errors: () => this.errors,
         });
         this.grid = this.renderer.table;
         this.grid.setAttribute("aria-multiselectable", "true");
@@ -113,8 +115,42 @@ export default class SheetComponentController extends ApplicationController {
 
     changed() {
         this.say("");
+        this.clearEditedErrors();
         this.render();
         this.scheduleWrite();
+    }
+
+    // The app's errors, {row id: {column key: message, _row: message}}, each
+    // with the value it was given for, as {message, value}: an error stays
+    // until that cell (for _row, any cell of the row) is edited.
+    readErrors(given) {
+        const errors = {};
+        Object.entries(given || {}).forEach(([rowId, messages]) => {
+            const row = this.model.rows[this.model.rowIndex(rowId)];
+            if (!row || !messages || typeof messages !== "object") return;
+            Object.entries(messages).forEach(([key, message]) => {
+                if (message === null || message === undefined || message === "") return;
+                errors[row.id] ||= {};
+                errors[row.id][key] = { message: String(message), value: this.errorValue(row, key) };
+            });
+        });
+        return errors;
+    }
+
+    errorValue(row, key) {
+        if (key !== "_row") return JSON.stringify(row[key] ?? null);
+        return JSON.stringify(this.model.columns.map((column) => row[column.key] ?? null));
+    }
+
+    clearEditedErrors() {
+        Object.entries(this.errors).forEach(([rowId, messages]) => {
+            const row = this.model.rows[this.model.rowIndex(rowId)];
+            Object.entries(messages).forEach(([key, error]) => {
+                if (row && this.errorValue(row, key) === error.value) return;
+                delete messages[key];
+            });
+            if (Object.keys(messages).length === 0) delete this.errors[rowId];
+        });
     }
 
     scheduleWrite() {

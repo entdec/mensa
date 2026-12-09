@@ -11,6 +11,8 @@ import { valueText } from "mensa/components/sheet/editors";
 // What's selected is asked of options.selection() ({anchor, focus}) and
 // options.range() ({top, left, bottom, right}), so the controller owns it, as
 // cells waiting for an app's edit of options.pending(row, col).
+// The app's errors are asked of options.errors() ({row id: {column key:
+// {message}, _row: {message}}}): a cell's marks the cell, a row's its number.
 // Columns are as wide as options.widths() says ({key: px}), else 12rem.
 // Headers and row numbers carry a menu button, the headers a handle to
 // resize at their right edge and, with options.sortable, the row numbers a
@@ -99,6 +101,7 @@ export class SheetRenderer {
             this.renderWidths(columns, widths);
         }
 
+        this.renderErrorMessages();
         const { first, last } = this.visibleRows();
         const drawn = `${this.version}:${first}:${last}:${this.rowHeight}`;
         if (drawn === this.drawn) return this.renderSelection();
@@ -214,6 +217,12 @@ export class SheetRenderer {
         number.setAttribute("role", "rowheader");
         number.setAttribute("aria-colindex", 1);
         number.dataset.row = row;
+        const rowError = data && this.errorFor(data.id, "_row");
+        if (rowError) {
+            number.classList.add("mensa-sheet__row-number--error");
+            number.title = rowError.message;
+            number.setAttribute("aria-describedby", rowError.id);
+        }
         if (data) {
             if (this.options.sortable) {
                 const handle = document.createElement("span");
@@ -256,8 +265,47 @@ export class SheetRenderer {
             td.title = (empty && column.required ? this.i18n.required : this.i18n.invalid) || "";
         }
 
+        const error = data && this.errorFor(data.id, column.key);
+        if (error) {
+            td.classList.add("mensa-sheet__cell--error");
+            td.title = error.message;
+            td.setAttribute("aria-invalid", "true");
+            td.setAttribute("aria-describedby", error.id);
+        }
+
         this.markSelection(td, row, col);
         return td;
+    }
+
+    // An error of the app's: its message and the id of the element that says
+    // it to a screen reader.
+    errorFor(rowId, key) {
+        const error = this.options.errors?.()?.[rowId]?.[key];
+        const id = this.errorIds?.get(`${rowId}\u0000${key}`);
+        return error && id ? { message: error.message, id } : null;
+    }
+
+    // The messages once, out of sight, for the cells to be described by: kept
+    // while the errors are the same, so scrolling doesn't redraw them.
+    renderErrorMessages() {
+        const errors = this.options.errors?.() || {};
+        const entries = Object.entries(errors).flatMap(([rowId, messages]) =>
+            Object.entries(messages).map(([key, error]) => [rowId, key, error.message]),
+        );
+        const signature = JSON.stringify(entries);
+        if (signature === this.errorsSignature) return;
+        this.errorsSignature = signature;
+        this.errorIds = new Map();
+        this.errorList ||= Object.assign(document.createElement("div"), { className: "mensa-sheet__error-messages", hidden: true });
+        if (!this.errorList.isConnected) this.element.appendChild(this.errorList);
+        this.errorList.replaceChildren(
+            ...entries.map(([rowId, key, message], index) => {
+                const id = `${this.id}-error-${index}`;
+                this.errorIds.set(`${rowId}\u0000${key}`, id);
+                return Object.assign(document.createElement("span"), { id, textContent: message });
+            }),
+        );
+        this.version++;
     }
 
     // A cell's value as its type shows it: yes as a check (named yes or no),
@@ -428,6 +476,7 @@ export class SheetRenderer {
         this.resizeObserver.disconnect();
         this.unsubscribe();
         this.scroller.remove();
+        this.errorList?.remove();
     }
 }
 

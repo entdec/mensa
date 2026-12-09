@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `sheet(form, :attribute, columns: …, rows: …)`: a spreadsheet-like form
+  field. Cells are edited by their type (text, long text, number, date,
+  choice, yes/no, or an editor of your own with `registerSheetEditor`),
+  with the keyboard, copy, cut and paste from Excel, undo and redo, ranges,
+  row and column menus, dragging and sorting rows, and extra columns when
+  allowed (`extra_columns:`). Ten thousand rows stay responsive.
+- The form submits the whole sheet as JSON, read back on the server with
+  `Mensa::Sheet.parse`; a value that doesn't fit its type is kept as typed
+  and marked. The app's `errors:` mark cells and rows. Formulas aren't
+  supported yet.
+
 - A saved view without an owner (`user_id` nil), shown to everyone, has no
   menu: nobody can rename or delete it, as the views controller only finds the
   user's own, so it's shown as the table's own views are.

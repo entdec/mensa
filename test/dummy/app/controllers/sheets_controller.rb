@@ -4,6 +4,7 @@
 # ?types=1 columns of the other types, two of the app's editors (stars and
 # slow, which the view registers) and one of an editor that isn't registered
 # (image),
+# A "fout" question and a negative price come back with errors.
 # ?sortable=0 turns off moving and sorting rows and ?rows=10000 fills the sheet
 # with that many rows.
 class SheetsController < ApplicationController
@@ -17,6 +18,7 @@ class SheetsController < ApplicationController
     data = Mensa::Sheet.parse(params.dig(:list, :sheet), columns: Mensa::Sheet.columns(columns),
       extra_columns: extra_columns?, extra_types: EXTRA_TYPES)
     @rows = data.rows
+    @errors = errors_for(data.rows)
     @result = JSON.pretty_generate(
       columns: data.columns.map { |column| column.to_h.slice("key", "label", "type", "extra") },
       rows: data.rows
@@ -24,11 +26,23 @@ class SheetsController < ApplicationController
     render :show
   rescue Mensa::Sheet::Invalid => e
     @rows = given_rows
+    @errors = {}
     @result = e.message
     render :show
   end
 
   private
+
+  # An error for every row whose question is "fout", one for the row itself
+  # when its price is negative.
+  def errors_for(rows)
+    rows.each_with_object({}) do |row, errors|
+      messages = {}
+      messages["question"] = "Question is wrong" if row["question"] == "fout"
+      messages["_row"] = "Price is negative" if row["price"].is_a?(Numeric) && row["price"].negative?
+      errors[row["id"]] = messages if messages.any?
+    end
+  end
 
   def columns
     columns = [

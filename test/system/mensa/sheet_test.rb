@@ -180,6 +180,64 @@ class SheetTest < ApplicationSystemTestCase
     assert_equal "lots", result["rows"][0]["price"]
   end
 
+  test "the app's errors mark their cells and rows, and the values are as submitted" do
+    visit sheet_url
+
+    cell(0, 0).click
+    type "fout", :enter
+    cell(1, 1).click
+    type "-5", :enter
+    click_button "Save"
+
+    assert_selector "td.mensa-sheet__cell--error[data-row='0'][data-col='0'][title='Question is wrong'][aria-invalid='true']"
+    assert_equal "fout", cell(0, 0).text
+    assert_equal "Is it in stock?", cell(1, 0).text
+    assert_equal "-5", cell(1, 1).text
+    assert_selector "th.mensa-sheet__row-number--error[data-row='1'][title='Price is negative']"
+    assert_no_selector "td.mensa-sheet__cell--error[data-row='1']"
+    assert_no_selector "th.mensa-sheet__row-number--error[data-row='0']"
+    description = cell(0, 0)[:"aria-describedby"]
+    assert_equal "Question is wrong", find("##{description}", visible: :all).text(:all)
+  end
+
+  test "an error stays until its cell is edited, and a row's until any of its cells is" do
+    visit sheet_url
+
+    cell(0, 0).click
+    type "fout", :enter
+    cell(1, 1).click
+    type "-5", :enter
+    click_button "Save"
+    assert_selector "td.mensa-sheet__cell--error[data-row='0'][data-col='0']"
+
+    cell(0, 1).click
+    type "7", :enter
+    assert_selector "td.mensa-sheet__cell--error[data-row='0'][data-col='0']"
+    assert_selector "th.mensa-sheet__row-number--error[data-row='1']"
+
+    cell(1, 0).click
+    type "Fine", :enter
+    assert_no_selector "th.mensa-sheet__row-number--error"
+    assert_selector "td.mensa-sheet__cell--error[data-row='0'][data-col='0']"
+
+    cell(0, 0).click
+    type "Fixed", :enter
+    assert_no_selector ".mensa-sheet__cell--error"
+  end
+
+  test "errors don't block submitting again" do
+    visit sheet_url
+
+    cell(0, 0).click
+    type "fout", :enter
+    click_button "Save"
+    assert_selector "td.mensa-sheet__cell--error[data-row='0'][data-col='0']"
+
+    click_button "Save"
+    assert_equal "fout", result["rows"][0]["question"]
+    assert_selector "td.mensa-sheet__cell--error[data-row='0'][data-col='0']"
+  end
+
   test "ten thousand rows draw only the rows in view" do
     visit sheet_url(rows: 10_000)
 

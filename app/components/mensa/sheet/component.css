@@ -12,6 +12,10 @@ mensa-sheet {
     height: var(--mensa-sheet-height);
 }
 
+.mensa-sheet__row-number--error {
+    @apply bg-red-50 dark:bg-red-900 text-red-800 dark:text-red-200;
+}
+
 .mensa-sheet__table {
     @apply border-separate border-spacing-0 text-sm text-gray-900 dark:text-gray-100;
 }
