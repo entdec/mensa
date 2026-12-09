@@ -1,6 +1,6 @@
 import ApplicationController from "mensa/controllers/application_controller";
 import { SheetModel } from "mensa/sheet/model";
-import { formatValue } from "mensa/sheet/values";
+import { formatValue, parseTSV, toTSV } from "mensa/sheet/values";
 import { SheetRenderer } from "mensa/components/sheet/renderer";
 
 // A sheet: its model made from the config, drawn by the renderer, a selected
@@ -9,7 +9,8 @@ import { SheetRenderer } from "mensa/components/sheet/renderer";
 //
 // The selection is {anchor, focus}, each {row, col} (indexes into the model's
 // rows, the empty row below the last being rows.length, and its columns);
-// range() is the rectangle between them.
+// range() is the rectangle between them. Copy, cut and paste work on it, as
+// do Delete and the undo keys.
 const WRITE_DELAY = 150;
 
 export default class SheetComponentController extends ApplicationController {
@@ -31,7 +32,9 @@ export default class SheetComponentController extends ApplicationController {
         this.editing = null;
 
         // A page restored from Turbo's cache has the grid drawn already
-        this.element.querySelectorAll(":scope > .mensa-sheet__scroller").forEach((element) => element.remove());
+        this.element
+            .querySelectorAll(":scope > .mensa-sheet__scroller, :scope > .mensa-sheet__status, :scope > .mensa-sheet__clipboard")
+            .forEach((element) => element.remove());
         this.renderer = new SheetRenderer(this.element, this.model, {
             i18n: this.i18n,
             label: this.config.label,
@@ -39,11 +42,22 @@ export default class SheetComponentController extends ApplicationController {
             range: () => this.range(),
         });
         this.grid = this.renderer.table;
+        this.grid.setAttribute("aria-multiselectable", "true");
+        this.status = document.createElement("div");
+        this.status.className = "mensa-sheet__status";
+        this.status.setAttribute("role", "status");
+        this.element.appendChild(this.status);
+        this.clipboard = this.clipboardTarget();
 
         this.listeners = [
             [this.grid, "keydown", (event) => this.keydown(event)],
             [this.grid, "mousedown", (event) => this.mousedown(event)],
+            [this.grid, "mousemove", (event) => this.drag(event)],
             [this.grid, "dblclick", (event) => this.doubleClick(event)],
+            [document, "mouseup", () => (this.dragging = null)],
+            [document, "copy", (event) => this.copy(event)],
+            [document, "cut", (event) => this.cut(event)],
+            [document, "paste", (event) => this.paste(event)],
         ];
         this.form = this.element.closest("form");
         if (this.form) this.listeners.push([this.form, "submit", () => this.flush(), true]);
@@ -62,6 +76,8 @@ export default class SheetComponentController extends ApplicationController {
         this.listeners?.forEach(([target, name, listener, capture]) => target.removeEventListener(name, listener, capture));
         this.unsubscribe?.();
         this.renderer?.disconnect();
+        this.status?.remove();
+        this.clipboard?.remove();
     }
 
     // --- Drawing and the input ---
@@ -71,6 +87,7 @@ export default class SheetComponentController extends ApplicationController {
     }
 
     changed() {
+        this.say("");
         this.render();
         this.scheduleWrite();
     }
@@ -119,12 +136,29 @@ export default class SheetComponentController extends ApplicationController {
     // Selects a cell (clamped to the sheet); with extend, the anchor stays and
     // the range grows to it.
     select(row, col, { extend = false } = {}) {
-        const focus = {
+        const focus = this.clamp({ row, col });
+        this.selection = { anchor: extend ? this.selection.anchor : focus, focus };
+        this.renderer.scrollIntoView(focus.row, focus.col);
+    }
+
+    // Selects from anchor to focus as given (a column, a row, what was pasted),
+    // both clamped, with the focus in view.
+    selectRange(anchor, focus) {
+        this.selection = { anchor: this.clamp(anchor), focus: this.clamp(focus) };
+        this.renderer.scrollIntoView(this.selection.focus.row, this.selection.focus.col);
+    }
+
+    clamp({ row, col }) {
+        return {
             row: Math.min(Math.max(row, 0), this.rowCount - 1),
             col: Math.min(Math.max(col, 0), Math.max(this.columnCount - 1, 0)),
         };
-        this.selection = { anchor: extend ? this.selection.anchor : focus, focus };
-        this.renderer.scrollIntoView(focus.row, focus.col);
+    }
+
+    // The last row a column's selection reaches: the last with data, the empty
+    // row below it only when there's none.
+    get lastRow() {
+        return Math.max(this.model.rows.length - 1, 0);
     }
 
     move(rows, cols) {
@@ -157,14 +191,58 @@ export default class SheetComponentController extends ApplicationController {
         return cell && this.grid.contains(cell) ? { row: +cell.dataset.row, col: +cell.dataset.col } : null;
     }
 
+    // A cell, a column's header or a row's number under the pointer, as
+    // {row, col}, {col} or {row}.
+    targetOf(event) {
+        const cell = this.cellOf(event);
+        if (cell) return { kind: "cell", ...cell };
+        const header = event.target.closest("th[data-col], th[data-row]");
+        if (!header || !this.grid.contains(header)) return null;
+        if (header.dataset.col !== undefined) return { kind: "column", col: +header.dataset.col };
+        return { kind: "row", row: +header.dataset.row };
+    }
+
+    // A click selects, with Shift it extends the range; dragging on extends it
+    // (over cells, columns' headers or rows' numbers, as it started).
     mousedown(event) {
         if (event.button !== 0) return;
-        const cell = this.cellOf(event);
-        if (!cell) return;
+        const target = this.targetOf(event);
+        if (!target) return;
         this.commit();
-        this.select(cell.row, cell.col);
+        this.selectTarget(target, event.shiftKey);
+        this.dragging = target.kind;
         this.focusGrid();
         event.preventDefault();
+    }
+
+    drag(event) {
+        if (!this.dragging) return;
+        if (!(event.buttons & 1)) return (this.dragging = null);
+        const target = this.targetOf(event);
+        if (!target) return;
+
+        const { focus } = this.selection;
+        const over = { ...target, kind: this.dragging };
+        if (over.row === undefined) over.row = focus.row;
+        if (over.col === undefined) over.col = focus.col;
+        if (this.dragging === "column" && over.col === focus.col) return;
+        if (this.dragging === "row" && over.row === focus.row) return;
+        if (this.dragging === "cell" && over.row === focus.row && over.col === focus.col) return;
+        this.selectTarget(over, true);
+    }
+
+    // A column runs from its first row to its last, the focus at the top; a
+    // row from its first column to its last, the focus at the left.
+    selectTarget(target, extend) {
+        const { anchor } = this.selection;
+        switch (target.kind) {
+            case "cell":
+                return this.select(target.row, target.col, { extend });
+            case "column":
+                return this.selectRange({ row: this.lastRow, col: extend ? anchor.col : target.col }, { row: 0, col: target.col });
+            case "row":
+                return this.selectRange({ row: extend ? anchor.row : target.row, col: this.columnCount - 1 }, { row: target.row, col: 0 });
+        }
     }
 
     doubleClick(event) {
@@ -180,7 +258,7 @@ export default class SheetComponentController extends ApplicationController {
     // Handlers in turn, until one takes the key (returns true). Ranges,
     // clipboard and menus add theirs before these.
     get keyHandlers() {
-        return [this.navigationKey, this.editingKey];
+        return [this.rangeKey, this.navigationKey, this.editingKey];
     }
 
     keydown(event) {
@@ -191,6 +269,56 @@ export default class SheetComponentController extends ApplicationController {
                 return;
             }
         }
+    }
+
+    // Shift with the arrows, Home or End extends the range; Delete and
+    // Backspace clear it; Ctrl/Cmd+Z undoes, with Shift (or Ctrl+Y) redoes.
+    // Ctrl/Cmd+C, X and V are left to the browser, which sends the clipboard's
+    // events (through a field of its own, see clipboardTarget).
+    rangeKey(event) {
+        const command = event.ctrlKey || event.metaKey;
+        const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+
+        if (command && !event.altKey) {
+            if (key === "z") return this.undoOrRedo(event.shiftKey ? "redo" : "undo");
+            if (key === "y" && !event.shiftKey) return this.undoOrRedo("redo");
+            if (["c", "x", "v"].includes(key) && !event.shiftKey) {
+                this.prepareClipboard();
+                return false;
+            }
+            return false;
+        }
+        if (event.altKey) return false;
+
+        if (event.shiftKey) {
+            const { focus } = this.selection;
+            const to = {
+                ArrowUp: [focus.row - 1, focus.col],
+                ArrowDown: [focus.row + 1, focus.col],
+                ArrowLeft: [focus.row, focus.col - 1],
+                ArrowRight: [focus.row, focus.col + 1],
+                Home: [focus.row, 0],
+                End: [focus.row, this.columnCount - 1],
+            }[key];
+            if (!to) return false;
+            this.select(to[0], to[1], { extend: true });
+            return true;
+        }
+
+        if (key === "Delete" || key === "Backspace") {
+            this.model.clear(this.range());
+            return true;
+        }
+        return false;
+    }
+
+    // Undo and redo keep the selection where it was, in the sheet as it is
+    // after.
+    undoOrRedo(action) {
+        if (action === "undo" ? !this.model.canUndo : !this.model.canRedo) return true;
+        this.model[action]();
+        this.selectRange(this.selection.anchor, this.selection.focus);
+        return true;
     }
 
     navigationKey(event) {
@@ -243,6 +371,93 @@ export default class SheetComponentController extends ApplicationController {
             return true;
         }
         return false;
+    }
+
+    // --- Clipboard ---
+
+    // Safari only sends copy and paste when something is selected or a field
+    // has focus: Ctrl/Cmd+C, X and V move focus to this hidden field first,
+    // and the clipboard's handlers give it back to the grid.
+    clipboardTarget() {
+        const field = document.createElement("textarea");
+        field.className = "mensa-sheet__clipboard";
+        field.tabIndex = -1;
+        field.setAttribute("aria-hidden", "true");
+        field.addEventListener("blur", () => (field.value = ""));
+        this.element.appendChild(field);
+        return field;
+    }
+
+    prepareClipboard() {
+        this.clipboard.value = " ";
+        this.clipboard.focus({ preventScroll: true });
+        this.clipboard.select();
+        // When the browser sends no event after all, the grid has focus again
+        setTimeout(() => {
+            if (document.activeElement === this.clipboard) this.focusGrid();
+        }, 100);
+    }
+
+    // The clipboard's events are the sheet's while its grid (or its hidden
+    // field) has focus and no cell is being edited.
+    ownsClipboard(event) {
+        const active = document.activeElement;
+        if (this.editing || (active !== this.grid && active !== this.clipboard)) return false;
+        if (active === this.clipboard) this.focusGrid();
+        return !!event.clipboardData;
+    }
+
+    // The range's values as shown, as tab-separated text and as an HTML table
+    // (for word processors). The empty row below the last isn't copied.
+    copy(event) {
+        if (!this.ownsClipboard(event)) return false;
+        const { top, left, bottom, right } = this.range();
+        const columns = this.model.columns.slice(left, right + 1);
+        const rows = this.model.rows.slice(top, bottom + 1);
+        const grid = rows.map((data) => columns.map((column) => formatValue(column.type, data[column.key], this.model.locale, column)));
+
+        event.clipboardData.setData("text/plain", toTSV(grid));
+        event.clipboardData.setData("text/html", this.htmlTable(grid));
+        event.preventDefault();
+        return true;
+    }
+
+    cut(event) {
+        if (this.copy(event)) this.model.clear(this.range());
+    }
+
+    // Pasted text goes in from the range's top left cell (one value fills the
+    // range), adding rows, and columns when extra columns are allowed. What's
+    // pasted is selected; what didn't fit is said.
+    paste(event) {
+        if (!this.ownsClipboard(event)) return;
+        event.preventDefault();
+        const grid = parseTSV(event.clipboardData.getData("text/plain"));
+        if (!grid.length) return;
+
+        const range = this.range();
+        const { skipped } = this.model.paste(range, grid);
+        const fill = grid.length === 1 && grid[0].length === 1;
+        if (!fill) {
+            const width = grid.reduce((max, cells) => Math.max(max, cells.length), 0);
+            const bottom = Math.max(Math.min(range.top + grid.length - 1, this.lastRow), range.top);
+            this.selectRange({ row: bottom, col: range.left + width - 1 }, { row: range.top, col: range.left });
+        } else {
+            this.render();
+        }
+        if (skipped > 0) this.say((this.i18n.not_fitted || "%{count} cells didn't fit").replace("%{count}", skipped));
+    }
+
+    htmlTable(grid) {
+        const escape = (text) =>
+            text.replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char]);
+        const rows = grid.map((cells) => `<tr>${cells.map((text) => `<td>${escape(text)}</td>`).join("")}</tr>`);
+        return `<table>${rows.join("")}</table>`;
+    }
+
+    // A message in the sheet's status line, until the next change.
+    say(message) {
+        if (this.status && this.status.textContent !== message) this.status.textContent = message;
     }
 
     // --- Editing ---

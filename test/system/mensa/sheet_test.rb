@@ -194,6 +194,170 @@ class SheetTest < ApplicationSystemTestCase
     assert_operator all(".mensa-sheet tr").size, :<, 200
   end
 
+  test "Shift with the arrows selects a range" do
+    visit sheet_url
+
+    assert_selector ".mensa-sheet [role='grid'][aria-multiselectable='true']"
+    cell(0, 0).click
+    type [:shift, :down, :right]
+
+    assert_selected 1, 1
+    assert_in_range [0, 0], [0, 1], [1, 0]
+  end
+
+  test "dragging across cells selects a range" do
+    visit sheet_url
+
+    cell(0, 0).drag_to(cell(2, 1))
+
+    assert_selected 2, 1
+    assert_in_range [0, 0], [0, 1], [1, 0], [1, 1], [2, 0]
+  end
+
+  test "Shift-click extends the range" do
+    visit sheet_url
+
+    cell(0, 0).click
+    cell(1, 2).click(:shift)
+
+    assert_selected 1, 2
+    assert_in_range [0, 0], [0, 1], [0, 2], [1, 0], [1, 1]
+  end
+
+  test "clicking a column's header selects the column, a row's number the row" do
+    visit sheet_url
+
+    find(".mensa-sheet th[data-col='1']").click
+    assert_selected 0, 1
+    assert_in_range [1, 1], [2, 1]
+    assert_no_selector ".mensa-sheet td.mensa-sheet__cell--in-range[data-col='0']"
+
+    find(".mensa-sheet th[data-row='1']").click
+    assert_selected 1, 0
+    assert_in_range [1, 1], [1, 2]
+    assert_no_selector ".mensa-sheet td.mensa-sheet__cell--in-range[data-row='0']"
+  end
+
+  test "pasting at the last row adds a row and fills the pasted cells" do
+    visit sheet_url
+
+    cell(2, 0).click
+    paste "a\tb\r\nc\td\r\n"
+
+    assert_equal "a", cell(2, 0).text
+    assert_equal "b", cell(2, 1).text
+    assert_equal "c", cell(3, 0).text
+    assert_equal "d", cell(3, 1).text
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='6']"
+    assert_selected 2, 0
+    assert_in_range [2, 1], [3, 0], [3, 1]
+  end
+
+  test "pasting wider than the sheet says what didn't fit until the next change" do
+    visit sheet_url
+
+    cell(0, 1).click
+    paste "1\t2027-01-01\tmore"
+
+    assert_equal "1", cell(0, 1).text
+    assert_equal "01/01/2027", cell(0, 2).text
+    assert_selector ".mensa-sheet [role='status'].mensa-sheet__status", text: "1 cells didn't fit"
+
+    type "5", :enter
+    assert_no_selector ".mensa-sheet__status", text: /\S/
+  end
+
+  test "pasting wider than the sheet adds columns when extra columns are allowed" do
+    visit sheet_url(extra: 1)
+
+    cell(0, 1).click
+    paste "1\t2027-01-01\tmore"
+
+    assert_selector ".mensa-sheet th[data-col='3']", text: "Column 4"
+    assert_equal "more", cell(0, 3).text
+    assert_no_selector ".mensa-sheet__status", text: /\S/
+  end
+
+  test "copying puts the range on the clipboard as tab-separated text and a table" do
+    visit sheet_url
+
+    cell(0, 0).click
+    type [:shift, :down, :right]
+    data = clipboard_event("copy")
+
+    assert_equal "What does it cost?\t12.5\nIs it in stock?\t3", data["text"]
+    assert_includes data["html"], "<table>"
+    assert_includes data["html"], "<td>What does it cost?</td>"
+    assert_equal "What does it cost?", cell(0, 0).text
+  end
+
+  test "cutting copies the range and clears it" do
+    visit sheet_url
+
+    cell(0, 1).click
+    type [:shift, :down]
+    data = clipboard_event("cut")
+
+    assert_equal "12.5\n3", data["text"]
+    assert_equal "", cell(0, 1).text
+    assert_equal "", cell(1, 1).text
+    type [:control, "z"]
+    assert_equal "12.5", cell(0, 1).text
+    assert_equal "3", cell(1, 1).text
+  end
+
+  test "Ctrl+C and Ctrl+V copy and paste through the browser's clipboard" do
+    visit sheet_url
+
+    cell(0, 0).click
+    type [:control, "c"]
+    cell(1, 0).click
+    type [:control, "v"]
+
+    assert_equal "What does it cost?", cell(1, 0).text
+    assert_equal "mensa-sheet__table", evaluate_script("document.activeElement.className")
+  end
+
+  test "Delete clears the range" do
+    visit sheet_url
+
+    cell(0, 0).click
+    type [:shift, :down, :right], :delete
+
+    assert_equal "", cell(0, 0).text
+    assert_equal "", cell(1, 1).text
+    assert_equal "12/31/2026", cell(0, 2).text
+  end
+
+  test "Ctrl+Z undoes a paste and Shift+Ctrl+Z redoes it" do
+    visit sheet_url
+
+    cell(2, 0).click
+    paste "a\tb\r\nc\td\r\n"
+    assert_equal "c", cell(3, 0).text
+
+    type [:control, "z"]
+    assert_equal "When does it ship?", cell(2, 0).text
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='5']"
+    assert_selected 2, 0
+
+    type [:control, :shift, "z"]
+    assert_equal "a", cell(2, 0).text
+    assert_equal "d", cell(3, 1).text
+  end
+
+  test "Ctrl+Z in an open editor leaves the sheet's changes" do
+    visit sheet_url
+
+    cell(0, 0).click
+    type "First", :enter
+    type "Second"
+    type [:control, "z"]
+    type :escape
+
+    assert_equal "First", cell(0, 0).text
+  end
+
   private
 
   def cell(row, col)
@@ -206,6 +370,35 @@ class SheetTest < ApplicationSystemTestCase
 
   def assert_selected(row, col)
     assert_selector ".mensa-sheet td.mensa-sheet__cell--selected[data-row='#{row}'][data-col='#{col}'][aria-selected='true']"
+  end
+
+  def assert_in_range(*cells)
+    cells.each do |row, col|
+      assert_selector ".mensa-sheet td.mensa-sheet__cell--in-range[data-row='#{row}'][data-col='#{col}'][aria-selected='true']"
+    end
+    assert_selector ".mensa-sheet td.mensa-sheet__cell--in-range", count: cells.size
+  end
+
+  # Clipboard events as the browser sends them. Firefox drops a DataTransfer's
+  # data given to ClipboardEvent's constructor, so the event gets it as its own.
+  def paste(text)
+    execute_script(<<~JS, text)
+      const data = new DataTransfer()
+      data.setData("text/plain", arguments[0])
+      const event = new ClipboardEvent("paste", {bubbles: true, cancelable: true})
+      Object.defineProperty(event, "clipboardData", {value: data})
+      document.activeElement.dispatchEvent(event)
+    JS
+  end
+
+  def clipboard_event(name)
+    execute_script(<<~JS, name)
+      const data = new DataTransfer()
+      const event = new ClipboardEvent(arguments[0], {bubbles: true, cancelable: true})
+      Object.defineProperty(event, "clipboardData", {value: data})
+      document.activeElement.dispatchEvent(event)
+      return {text: data.getData("text/plain"), html: data.getData("text/html")}
+    JS
   end
 
   def result

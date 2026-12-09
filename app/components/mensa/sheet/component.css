@@ -79,3 +79,12 @@ mensa-sheet {
 .mensa-sheet__editor {
     @apply absolute z-[4] m-0 box-border rounded-none border-0 bg-white dark:bg-gray-800 px-3 py-0 text-sm text-gray-900 dark:text-gray-100 ring-2 ring-inset ring-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500;
 }
+
+.mensa-sheet__status {
+    @apply mt-1 text-sm text-amber-700 dark:text-amber-300;
+}
+
+/* Where the clipboard's events go when nothing else is selected: out of sight. */
+.mensa-sheet__clipboard {
+    @apply fixed top-0 left-0 w-px h-px p-0 border-0 opacity-0 overflow-hidden pointer-events-none;
+}
