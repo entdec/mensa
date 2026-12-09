@@ -1,0 +1,566 @@
+// The sheet's state: its columns and rows, changed only through operations
+// that can be undone and redone. No DOM, so it can be tested in Node.
+//
+// Every operation is prepared first (checked, its values worked out) and then
+// pushed as a command whose apply and revert only move what was prepared, so
+// redo and undo always reach the same state. One user action is one command.
+import { parseValue, formatValue } from "mensa/sheet/values"
+
+const BUILT_IN_TYPES = ["text", "long_text", "number", "date", "choice", "boolean"]
+const CHECKED_TYPES = ["number", "date", "boolean", "choice"]
+
+function isEmpty (value) {
+  return value === undefined || value === null || value === ""
+}
+
+function setValue (row, key, value) {
+  if (value === undefined) delete row[key]
+  else row[key] = value
+}
+
+function randomId () {
+  const bytes = new Uint8Array(8)
+  if (globalThis.crypto && globalThis.crypto.getRandomValues) globalThis.crypto.getRandomValues(bytes)
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256)
+
+  return "r_" + Array.from(bytes, (byte) => (byte % 36).toString(36)).join("")
+}
+
+// Whether a stored value fits its column's type. Values of types the sheet
+// doesn't know (an app's editor) always do.
+function fits (column, value, locale) {
+  if (isEmpty(value) || !CHECKED_TYPES.includes(column.type)) return true
+  if (typeof value === "string") return parseValue(column.type, value, locale, column).valid
+
+  switch (column.type) {
+    case "number": return typeof value === "number" && Number.isFinite(value)
+    case "boolean": return typeof value === "boolean"
+    case "choice": return (column.options || []).some((option) => option.value === value)
+    default: return false
+  }
+}
+
+function keyFrom (label) {
+  return String(label || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+}
+
+export class SheetModel {
+  constructor ({ columns = [], rows = [], extraColumns = false, extraTypes = ["text"], locale = "en", columnLabel } = {}) {
+    this.extraColumns = !!extraColumns
+    this.extraTypes = extraTypes.map(String)
+    this.locale = locale
+    this.columnLabel = columnLabel || ((n) => "Column " + n)
+
+    this._columns = columns.map((column) => ({ ...column }))
+    this._rows = []
+    const seen = new Set()
+    for (const given of rows) {
+      const row = { ...given }
+      if (isEmpty(row.id) || seen.has(String(row.id))) row.id = this._newId(seen)
+      seen.add(String(row.id))
+      this._rows.push(row)
+    }
+
+    this._undo = []
+    this._redo = []
+    this._listeners = []
+    this._invalidate()
+  }
+
+  // The current columns and rows, in order. Read them, don't change them:
+  // changes go through the operations below.
+  get columns () { return this._columns }
+  get rows () { return this._rows }
+  get canUndo () { return this._undo.length > 0 }
+  get canRedo () { return this._redo.length > 0 }
+
+  rowIndex (rowId) {
+    if (!this._rowIndexes) this._rowIndexes = new Map(this._rows.map((row, index) => [row.id, index]))
+    const index = this._rowIndexes.get(rowId)
+    return index === undefined ? -1 : index
+  }
+
+  columnIndex (key) {
+    if (!this._columnIndexes) this._columnIndexes = new Map(this._columns.map((column, index) => [column.key, index]))
+    const index = this._columnIndexes.get(key)
+    return index === undefined ? -1 : index
+  }
+
+  invalid (rowId, key) {
+    const row = this._rows[this.rowIndex(rowId)]
+    const column = this._columns[this.columnIndex(key)]
+    if (!row || !column) return false
+
+    const value = row[key]
+    if (isEmpty(value)) return !!column.required && this._columns.some((c) => !isEmpty(row[c.key]))
+    return !fits(column, value, this.locale)
+  }
+
+  onChange (callback) {
+    this._listeners.push(callback)
+    return () => { this._listeners = this._listeners.filter((listener) => listener !== callback) }
+  }
+
+  // Cells
+
+  // Each change is {rowId, key, text} (parsed for the column) or {rowId, key, value} (kept as given, an
+  // editor's value). Readonly columns, unknown rows and keys are skipped. Changes with rowId null go into one
+  // new row at the end, added only when one of them has a value.
+  setCells (changes) {
+    const newRow = { id: this._newId() }
+    const edits = new Edits()
+
+    for (const change of changes) {
+      const column = this._columns[this.columnIndex(change.key)]
+      if (!column || column.readonly) continue
+
+      const row = change.rowId === null || change.rowId === undefined ? newRow : this._rows[this.rowIndex(change.rowId)]
+      if (!row) continue
+
+      const value = "value" in change && !("text" in change) ? change.value : this._parse(column, change.text)
+      edits.set(row, column.key, value)
+    }
+
+    const addedRows = edits.hasValueIn(newRow) ? [newRow] : []
+    edits.drop(newRow, addedRows.length === 0)
+    this._change({ addedRows, edits })
+  }
+
+  // Empties the editable cells of a range {top, left, bottom, right}.
+  clear (range) {
+    const edits = new Edits()
+    const bottom = Math.min(range.bottom, this._rows.length - 1)
+    const right = Math.min(range.right, this._columns.length - 1)
+
+    for (let r = Math.max(range.top, 0); r <= bottom; r++) {
+      for (let c = Math.max(range.left, 0); c <= right; c++) {
+        const column = this._columns[c]
+        if (!column.readonly) edits.set(this._rows[r], column.key, undefined)
+      }
+    }
+    this._change({ edits })
+  }
+
+  // Pastes a grid of texts from {row, col}, or into a range {top, left, bottom, right}: one value fills the
+  // range. The row may be the one below the last. Rows are added past the last, columns past the last when
+  // extra columns are allowed. Returns the number of values that couldn't be pasted (into a readonly column,
+  // or past the last column).
+  paste (at, grid) {
+    const range = "top" in at ? at : { top: at.row, left: at.col, bottom: at.row, right: at.col }
+    if (grid.length === 1 && grid[0].length === 1) {
+      const height = Math.max(range.bottom - range.top + 1, 1)
+      const width = Math.max(range.right - range.left + 1, 1)
+      grid = Array.from({ length: height }, () => Array(width).fill(grid[0][0]))
+    }
+
+    const width = grid.reduce((max, cells) => Math.max(max, cells.length), 0)
+    const filled = (j) => grid.some((cells) => !isEmpty(cells[j]))
+    const lastFilled = (() => { for (let j = width - 1; j >= 0; j--) if (filled(j)) return j; return -1 })()
+
+    let skipped = 0
+    const addedColumns = []
+    const targets = []
+    const labels = this._columns.map((column) => column.label)
+    const keys = this._columns.map((column) => column.key)
+    for (let j = 0; j < width; j++) {
+      const index = range.left + j
+      let column = this._columns[index]
+      if (!column && this.extraColumns && j <= lastFilled) {
+        const label = this._nextLabel(labels, this._columns.length + addedColumns.length + 1)
+        column = { key: this._uniqueKey(keyFrom(label), keys), label, type: this._defaultExtraType(), extra: true }
+        labels.push(label)
+        keys.push(column.key)
+        addedColumns.push({ column, index: this._columns.length + addedColumns.length })
+      }
+
+      if (!column || column.readonly) {
+        skipped += grid.filter((cells) => !isEmpty(cells[j])).length
+        targets.push(null)
+      } else {
+        targets.push(column)
+      }
+    }
+
+    let lastRow = -1
+    grid.forEach((cells, i) => { if (cells.some((text, j) => targets[j] && !isEmpty(text))) lastRow = i })
+
+    const addedRows = []
+    const ids = new Set()
+    const edits = new Edits()
+    for (let i = 0; i < grid.length; i++) {
+      const index = range.top + i
+      let row = this._rows[index]
+      if (!row) {
+        if (i > lastRow) break
+        row = { id: this._newId(ids) }
+        ids.add(row.id)
+        addedRows.push(row)
+      }
+
+      grid[i].forEach((text, j) => {
+        const column = targets[j]
+        if (column) edits.set(row, column.key, this._parse(column, text))
+      })
+    }
+
+    this._change({ addedColumns, addedRows, edits })
+    return { skipped }
+  }
+
+  // Rows
+
+  // Adds count empty rows before index; returns their ids.
+  insertRows (index, count = 1) {
+    index = clamp(index, 0, this._rows.length)
+    const ids = new Set()
+    const added = Array.from({ length: count }, () => {
+      const row = { id: this._newId(ids) }
+      ids.add(row.id)
+      return row
+    })
+    if (added.length === 0) return []
+
+    this._execute({
+      apply: () => this._rows.splice(index, 0, ...added),
+      revert: () => this._rows.splice(index, added.length)
+    })
+    return added.map((row) => row.id)
+  }
+
+  deleteRows (rowIds) {
+    const indexes = [...new Set(rowIds)].map((id) => this.rowIndex(id)).filter((index) => index >= 0).sort((a, b) => a - b)
+    if (indexes.length === 0) return
+
+    const removed = indexes.map((index) => ({ index, row: this._rows[index] }))
+    this._execute({
+      apply: () => { for (let i = removed.length - 1; i >= 0; i--) this._rows.splice(removed[i].index, 1) },
+      revert: () => { for (const { index, row } of removed) this._rows.splice(index, 0, row) }
+    })
+  }
+
+  // Moves the rows, in their current order, as one block that then starts at toIndex.
+  moveRows (rowIds, toIndex) {
+    const moving = new Set(rowIds)
+    const block = this._rows.filter((row) => moving.has(row.id))
+    if (block.length === 0) return
+
+    const rest = this._rows.filter((row) => !moving.has(row.id))
+    const at = clamp(toIndex, 0, rest.length)
+    this._reorder([...rest.slice(0, at), ...block, ...rest.slice(at)])
+  }
+
+  // Sorts the rows themselves by a column, "asc" or "desc"; empty values last either way, values that don't
+  // fit the column's type after the others. Rows that compare equal keep their order.
+  sortBy (key, direction = "asc") {
+    const column = this._columns[this.columnIndex(key)]
+    if (!column) throw new Error(`No column ${key}`)
+
+    const sign = direction === "desc" ? -1 : 1
+    const collator = collatorFor(this.locale)
+    const labels = new Map((column.options || []).map((option) => [option.value, String(option.label)]))
+    const rank = (value) => isEmpty(value) ? 2 : (fits(column, value, this.locale) && typeof value !== "object" ? 0 : 1)
+
+    // A value given as a string that fits (a number as text) is compared as what it reads as.
+    const read = (value) => typeof value === "string" && column.type !== "choice" && CHECKED_TYPES.includes(column.type)
+      ? parseValue(column.type, value, this.locale, column).value
+      : value
+    const compareValues = (a, b) => {
+      a = read(a)
+      b = read(b)
+      if (column.type === "number" || column.type === "boolean") return Number(a) - Number(b)
+      if (column.type === "date") return a < b ? -1 : a > b ? 1 : 0
+      if (column.type === "choice") return collator.compare(labels.get(a) ?? String(a), labels.get(b) ?? String(b))
+      return collator.compare(String(a), String(b))
+    }
+
+    const sorted = this._rows.slice().sort((rowA, rowB) => {
+      const a = rowA[key]
+      const b = rowB[key]
+      const rankA = rank(a)
+      const rankB = rank(b)
+      if (rankA !== rankB) return rankA - rankB
+      if (rankA === 2) return 0
+      if (rankA === 1) return sign * collator.compare(String(a), String(b))
+      return sign * compareValues(a, b)
+    })
+    this._reorder(sorted)
+  }
+
+  // Columns
+
+  // Adds an extra column before index; its key is made from its label. Returns the key.
+  addColumn (index, { label, type } = {}) {
+    if (!this.extraColumns) throw new Error("This sheet has no extra columns")
+    type = type || this._defaultExtraType()
+    this._checkExtraType(type)
+
+    label = isEmpty(label) ? "" : String(label).trim()
+    if (label === "") label = this._nextLabel(this._columns.map((c) => c.label), this._columns.length + 1)
+    const column = { key: this._uniqueKey(keyFrom(label), this._columns.map((c) => c.key)), label, type, extra: true }
+    index = clamp(index, 0, this._columns.length)
+
+    this._execute({
+      apply: () => this._columns.splice(index, 0, column),
+      revert: () => this._columns.splice(index, 1)
+    })
+    return column.key
+  }
+
+  renameColumn (key, label) {
+    const column = this._extraColumn(key)
+    const after = isEmpty(label) ? "" : String(label).trim()
+    if (after === "") throw new Error("A column needs a label")
+
+    const before = column.label
+    if (before === after) return
+    this._execute({ apply: () => { column.label = after }, revert: () => { column.label = before } })
+  }
+
+  // Changes an extra column's type, reading each value again as the text it showed: what doesn't fit the new
+  // type is kept as that text and marked. A value of an app editor's type is kept as it is.
+  retypeColumn (key, type) {
+    const column = this._extraColumn(key)
+    this._checkExtraType(type)
+    const before = column.type
+    if (before === type) return
+
+    const convert = BUILT_IN_TYPES.includes(before) && BUILT_IN_TYPES.includes(type)
+    const changed = []
+    for (const row of this._rows) {
+      const value = row[key]
+      if (!convert || isEmpty(value) || typeof value === "object") continue
+
+      const text = formatValue(before, value, this.locale, column)
+      const after = this._parse({ ...column, type }, text)
+      if (after !== value) changed.push({ row, before: value, after })
+    }
+
+    this._execute({
+      apply: () => {
+        column.type = type
+        for (const change of changed) setValue(change.row, key, change.after)
+      },
+      revert: () => {
+        column.type = before
+        for (const change of changed) setValue(change.row, key, change.before)
+      }
+    })
+  }
+
+  // Moves a column (known ones too) so it ends up at toIndex.
+  moveColumn (key, toIndex) {
+    const from = this.columnIndex(key)
+    if (from < 0) throw new Error(`No column ${key}`)
+    const to = clamp(toIndex, 0, this._columns.length - 1)
+    if (from === to) return
+
+    const move = (a, b) => { const [column] = this._columns.splice(a, 1); this._columns.splice(b, 0, column) }
+    this._execute({ apply: () => move(from, to), revert: () => move(to, from) })
+  }
+
+  deleteColumn (key) {
+    const column = this._extraColumn(key)
+    const index = this.columnIndex(key)
+    const values = this._rows.filter((row) => key in row).map((row) => ({ row, value: row[key] }))
+
+    this._execute({
+      apply: () => {
+        this._columns.splice(index, 1)
+        for (const { row } of values) delete row[key]
+      },
+      revert: () => {
+        this._columns.splice(index, 0, column)
+        for (const { row, value } of values) row[key] = value
+      }
+    })
+  }
+
+  // Undo and redo
+
+  undo () {
+    const command = this._undo.pop()
+    if (!command) return
+    command.revert()
+    this._redo.push(command)
+    this._changed()
+  }
+
+  redo () {
+    const command = this._redo.pop()
+    if (!command) return
+    command.apply()
+    this._undo.push(command)
+    this._changed()
+  }
+
+  // The sheet as the hidden input holds it: columns in their order, rows without the empty ones at the end.
+  toJSON () {
+    const columns = this._columns.map((column) => {
+      const json = { key: column.key, label: column.label, type: column.type }
+      if (column.extra) json.extra = true
+      return json
+    })
+
+    let last = this._rows.length - 1
+    while (last >= 0 && this._columns.every((column) => isEmpty(this._rows[last][column.key]))) last--
+
+    const rows = this._rows.slice(0, last + 1).map((row) => {
+      const json = { id: row.id }
+      for (const column of this._columns) json[column.key] = isEmpty(row[column.key]) ? null : row[column.key]
+      return json
+    })
+    return { columns, rows }
+  }
+
+  // Internals
+
+  _parse (column, text) {
+    const { value } = parseValue(column.type, text, this.locale, column)
+    return value === null ? undefined : value
+  }
+
+  // Applies prepared cell edits, with rows added at the end and columns added at their index.
+  _change ({ addedColumns = [], addedRows = [], edits }) {
+    if (addedColumns.length === 0 && addedRows.length === 0 && edits.isEmpty()) return
+
+    this._execute({
+      apply: () => {
+        for (const { column, index } of addedColumns) this._columns.splice(index, 0, column)
+        for (const row of addedRows) this._rows.push(row)
+        edits.apply()
+      },
+      revert: () => {
+        edits.revert()
+        this._rows.splice(this._rows.length - addedRows.length, addedRows.length)
+        for (let i = addedColumns.length - 1; i >= 0; i--) this._columns.splice(addedColumns[i].index, 1)
+      }
+    })
+  }
+
+  _reorder (after) {
+    const before = this._rows.slice()
+    if (after.every((row, index) => row === before[index])) return
+
+    const set = (order) => { for (let i = 0; i < order.length; i++) this._rows[i] = order[i] }
+    this._execute({ apply: () => set(after), revert: () => set(before) })
+  }
+
+  _execute (command) {
+    command.apply()
+    this._undo.push(command)
+    this._redo = []
+    this._changed()
+  }
+
+  _changed () {
+    this._invalidate()
+    for (const listener of this._listeners) listener()
+  }
+
+  _invalidate () {
+    this._rowIndexes = null
+    this._columnIndexes = null
+  }
+
+  _newId (taken = new Set()) {
+    let id
+    do id = randomId()
+    while (taken.has(id) || this.rowIndex(id) >= 0)
+    return id
+  }
+
+  _extraColumn (key) {
+    const column = this._columns[this.columnIndex(key)]
+    if (!column) throw new Error(`No column ${key}`)
+    if (!column.extra) throw new Error(`Column ${key} is known: it can't be deleted, renamed or retyped`)
+    return column
+  }
+
+  _checkExtraType (type) {
+    if (!this.extraTypes.includes(type)) throw new Error(`An extra column can't be of type ${type}`)
+  }
+
+  _defaultExtraType () {
+    return this.extraTypes.includes("text") ? "text" : this.extraTypes[0]
+  }
+
+  _nextLabel (labels, n) {
+    while (labels.includes(this.columnLabel(n))) n++
+    return this.columnLabel(n)
+  }
+
+  _uniqueKey (base, keys) {
+    base = base || "column"
+    const taken = new Set([...keys, "id"])
+    if (!taken.has(base)) return base
+
+    let n = 2
+    while (taken.has(`${base}_${n}`)) n++
+    return `${base}_${n}`
+  }
+}
+
+function collatorFor (locale) {
+  try {
+    return new Intl.Collator(String(locale || "en").replace(/_/g, "-"))
+  } catch {
+    return new Intl.Collator("en")
+  }
+}
+
+function clamp (value, min, max) {
+  return Math.min(Math.max(Number(value) || 0, min), max)
+}
+
+// Cell edits of one operation: the first value seen before, the last one given after.
+class Edits {
+  constructor () {
+    this._edits = new Map()
+  }
+
+  set (row, key, value) {
+    if (!this._edits.has(row)) this._edits.set(row, new Map())
+    const cells = this._edits.get(row)
+    if (cells.has(key)) cells.get(key).after = value
+    else cells.set(key, { before: row[key], after: value })
+  }
+
+  hasValueIn (row) {
+    return [...(this._edits.get(row) || new Map()).values()].some((edit) => !isEmpty(edit.after))
+  }
+
+  drop (row, really) {
+    if (really) this._edits.delete(row)
+  }
+
+  // Leaves out edits that change nothing, once all are known.
+  _effective () {
+    if (!this._list) {
+      this._list = []
+      for (const [row, cells] of this._edits) {
+        for (const [key, { before, after }] of cells) {
+          if (before !== after && !(isEmpty(before) && isEmpty(after))) this._list.push({ row, key, before, after })
+        }
+      }
+    }
+    return this._list
+  }
+
+  isEmpty () {
+    return this._effective().length === 0
+  }
+
+  apply () {
+    for (const { row, key, after } of this._effective()) setValue(row, key, after)
+  }
+
+  revert () {
+    const list = this._effective()
+    for (let i = list.length - 1; i >= 0; i--) setValue(list[i].row, list[i].key, list[i].before)
+  }
+}
