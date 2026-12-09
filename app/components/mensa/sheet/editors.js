@@ -1,4 +1,4 @@
-import { formatValue } from "mensa/sheet/values";
+import { formatValue, BUILT_IN_TYPES } from "mensa/sheet/values";
 import { sheetEditor } from "mensa/sheet";
 
 // How a sheet's cells are edited, by their column's type, for its controller:
@@ -8,9 +8,9 @@ import { sheetEditor } from "mensa/sheet";
 // options, yes/no toggled, and an app's editor (mensa/sheet) by its edit. An
 // app's editor that isn't registered doesn't edit.
 //
-// open is the field over the cell while one is; pending the app's edit
-// waited for, whose cell takes no keys until it's done.
-const BUILT_IN_TYPES = ["text", "long_text", "number", "date", "choice", "boolean"];
+// open is the field over the cell while one is; pending the app's edits
+// waited for (by row id and column key), whose cells take no keys, paste or
+// clearing until they're done.
 // Typing a character in a selected cell of these starts editing with it
 const TYPED_TYPES = ["text", "long_text", "number", "date"];
 const LONG_TEXT_WIDTH = 320;
@@ -37,19 +37,47 @@ export function editKind(column) {
 // The model's parse option: text pasted into an app editor's column is read by
 // its paste (undefined refuses), into an unregistered one refused; built-in
 // types are left to the model.
+// A paste that throws refuses too.
 export function parseForEditors(column, text) {
     if (BUILT_IN_TYPES.includes(column.type)) return undefined;
     const editor = sheetEditor(column.type);
     if (!editor?.paste) return null;
-    const value = editor.paste(text);
-    return value === undefined ? null : { value };
+    try {
+        const value = editor.paste(text);
+        return value === undefined ? null : { value };
+    } catch (error) {
+        console.error(error);
+        return null;
+    }
+}
+
+// A value as text, as copied and as shown when it isn't drawn otherwise: an
+// app's editor's by its text(value) when it has one, an object as JSON.
+export function valueText(column, value, locale) {
+    if (value === undefined || value === null || value === "") return "";
+    if (!BUILT_IN_TYPES.includes(column.type)) {
+        const editor = sheetEditor(column.type);
+        if (editor?.text) {
+            try {
+                return String(editor.text(value) ?? "");
+            } catch (error) {
+                console.error(error);
+            }
+        }
+        if (typeof value === "object") return JSON.stringify(value);
+    }
+    return formatValue(column.type, value, locale, column);
+}
+
+function pendingKey(rowId, key) {
+    return `${rowId}|${key}`;
 }
 
 export class SheetEditors {
     constructor(sheet) {
         this.sheet = sheet;
         this.open = null;
-        this.pending = null;
+        this.pending = new Map();
     }
 
     get model() {
@@ -67,10 +95,17 @@ export class SheetEditors {
 
     // Whether the cell waits for an app's edit (rows may have moved since).
     pendingAt(row, col) {
-        if (!this.pending) return false;
+        if (!this.pending.size) return false;
         const column = this.model.columns[col];
         const data = this.model.rows[row];
-        return column?.key === this.pending.key && (data ? data.id : null) === this.pending.rowId;
+        return !!column && this.pending.has(pendingKey(data ? data.id : null, column.key));
+    }
+
+    // The model's locked option: a column that isn't edited (an app's editor
+    // not registered), and a cell waiting for an app's edit.
+    locked(column, row) {
+        if (!editKind(column)) return true;
+        return !!row && this.pending.size > 0 && this.pending.has(pendingKey(row.id, column.key));
     }
 
     // Edits a cell. Typed replaces the value, else it's kept with the caret
@@ -92,15 +127,26 @@ export class SheetEditors {
     }
 
     // The app's edit gets the value and the cell; what it resolves with is
-    // stored, null (or a failure) cancels.
+    // stored, null (or a failure) cancels. Several may be waited for at once.
     editByApp(row, col) {
         const column = this.model.columns[col];
         const data = this.model.rows[row];
         const editor = sheetEditor(column.type);
         this.sheet.renderer.scrollIntoView(row, col);
 
-        const pending = { rowId: data ? data.id : null, key: column.key };
-        this.pending = pending;
+        const rowId = data ? data.id : null;
+        const key = pendingKey(rowId, column.key);
+        const pending = { rowId, key: column.key };
+        this.pending.set(key, pending);
+        this.sheet.render();
+
+        // Only while it's still waited for (not disconnected): its own entry goes
+        const done = () => {
+            if (this.pending.get(key) !== pending) return false;
+            this.pending.delete(key);
+            this.sheet.render();
+            return true;
+        };
         let result;
         try {
             result = Promise.resolve(editor.edit(data ? data[column.key] : undefined, this.sheet.renderer.cellAt(row, col)));
@@ -109,12 +155,10 @@ export class SheetEditors {
         }
         result
             .then((value) => {
-                if (this.pending !== pending) return;
-                this.pending = null;
-                if (value !== null && value !== undefined) this.model.setCells([{ rowId: pending.rowId, key: pending.key, value }]);
+                if (done() && value !== null && value !== undefined) this.model.setCells([{ rowId, key: column.key, value }]);
             })
             .catch((error) => {
-                if (this.pending === pending) this.pending = null;
+                done();
                 console.error(error);
             })
             .finally(() => {
@@ -267,6 +311,6 @@ export class SheetEditors {
 
     disconnect() {
         this.commit();
-        this.pending = null;
+        this.pending.clear();
     }
 }

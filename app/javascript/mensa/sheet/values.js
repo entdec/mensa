@@ -1,6 +1,8 @@
 // The sheet's values: text as typed or pasted in, the values of the JSON, and
 // tab-separated text as Excel copies it. No DOM, so it can be tested in Node.
 
+export const BUILT_IN_TYPES = ["text", "long_text", "number", "date", "choice", "boolean"]
+
 const SEPARATORS = {
   nl: { decimal: ",", group: "." },
   en: { decimal: ".", group: "," }

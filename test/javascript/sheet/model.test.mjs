@@ -605,9 +605,9 @@ test("a parse option reads pasted and typed text for the columns it takes, refus
   assert.equal(result.skipped, 1)
   assert.deepEqual(model.rows.map((row) => [row.question, row.rating]), [["Uno", 2], ["Dos", undefined]])
 
-  // One value over a range: each refused cell is skipped
+  // One value over a range passes over refused cells without counting them, as over readonly ones
   result = model.paste({ top: 0, left: 1, bottom: 1, right: 1 }, [["many"]])
-  assert.equal(result.skipped, 2)
+  assert.equal(result.skipped, 0)
   assert.equal(model.rows[0].rating, 2)
 
   // A row of only refused values below the last isn't added
@@ -624,4 +624,31 @@ test("a parse option reads pasted and typed text for the columns it takes, refus
   model.setCells([{ rowId: "a", key: "rating", text: "five" }])
   assert.equal(model.rows[0].rating, 5)
   assert.equal(model.rows[0].question, "Eins")
+})
+
+test("a locked option makes columns, or rows' cells, as readonly for setCells, clear and paste", () => {
+  const model = new SheetModel({
+    columns: [
+      { key: "question", label: "Question", type: "text" },
+      { key: "photo", label: "Photo", type: "image" }
+    ],
+    rows: [{ id: "a", question: "One", photo: "box.png" }, { id: "b", question: "Two", photo: "bag.png" }],
+    // The photo column is locked, and row b's question (an edit waited for)
+    locked: (column, row) => column.key === "photo" || (row !== undefined && row.id === "b" && column.key === "question")
+  })
+
+  model.clear({ top: 0, left: 0, bottom: 1, right: 1 })
+  assert.deepEqual(model.rows.map((row) => [row.question, row.photo]), [[undefined, "box.png"], ["Two", "bag.png"]])
+
+  model.setCells([{ rowId: "a", key: "photo", value: "crate.png" }, { rowId: "b", key: "question", text: "Deux" }])
+  assert.equal(model.rows[0].photo, "box.png")
+  assert.equal(model.rows[1].question, "Two")
+
+  const result = model.paste({ row: 0, col: 0 }, [["Uno", "crate.png"], ["Dos", ""]])
+  assert.equal(result.skipped, 2)
+  assert.deepEqual(model.rows.map((row) => [row.question, row.photo]), [["Uno", "box.png"], ["Two", "bag.png"]])
+
+  // A fill passes over them without counting
+  assert.equal(model.paste({ top: 0, left: 0, bottom: 1, right: 1 }, [["x"]]).skipped, 0)
+  assert.deepEqual(model.rows.map((row) => [row.question, row.photo]), [["x", "box.png"], ["Two", "bag.png"]])
 })

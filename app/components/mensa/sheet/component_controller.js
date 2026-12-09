@@ -1,9 +1,9 @@
 import ApplicationController from "mensa/controllers/application_controller";
 import { SheetModel } from "mensa/sheet/model";
-import { formatValue, parseTSV, toTSV } from "mensa/sheet/values";
+import { parseTSV, toTSV } from "mensa/sheet/values";
 import { SheetRenderer } from "mensa/components/sheet/renderer";
 import { SheetStructure } from "mensa/components/sheet/structure";
-import { SheetEditors, parseForEditors } from "mensa/components/sheet/editors";
+import { SheetEditors, parseForEditors, valueText } from "mensa/components/sheet/editors";
 
 // A sheet: its model made from the config, drawn by the renderer, a selected
 // cell moved and edited as in tables, and the form's hidden input written
@@ -35,6 +35,8 @@ export default class SheetComponentController extends ApplicationController {
             locale: this.config.locale,
             columnLabel: (n) => (this.i18n.column_label || "Column %{n}").replace("%{n}", n),
             parse: parseForEditors,
+            // Cells not edited (an app's editor not registered, an edit waited for) aren't cleared or pasted into
+            locked: (column, row) => this.editors.locked(column, row),
         });
         this.selection = { anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } };
         this.editors = new SheetEditors(this);
@@ -53,6 +55,7 @@ export default class SheetComponentController extends ApplicationController {
             selection: () => this.selection,
             range: () => this.range(),
             widths: () => this.structure.widths,
+            pending: (row, col) => this.editors.pendingAt(row, col),
         });
         this.grid = this.renderer.table;
         this.grid.setAttribute("aria-multiselectable", "true");
@@ -454,7 +457,7 @@ export default class SheetComponentController extends ApplicationController {
         const columns = this.model.columns.slice(left, right + 1);
         const rows = this.model.rows.slice(top, bottom + 1);
         if (!rows.length || !columns.length) return false;
-        const grid = rows.map((data) => columns.map((column) => formatValue(column.type, data[column.key], this.model.locale, column)));
+        const grid = rows.map((data) => columns.map((column) => valueText(column, data[column.key], this.model.locale)));
 
         event.clipboardData.setData("text/plain", toTSV(grid));
         event.clipboardData.setData("text/html", this.htmlTable(grid));

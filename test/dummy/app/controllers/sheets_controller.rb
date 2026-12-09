@@ -1,8 +1,9 @@
 # A form with a sheet of questions. Create reads the sheet back with
 # Mensa::Sheet.parse and shows what it read under the form again.
 # ?extra=1 allows extra columns, ?readonly=1 adds a readonly column,
-# ?types=1 columns of the other types, one of the app's editor (stars, which
-# the view registers) and one of an editor that isn't registered (image),
+# ?types=1 columns of the other types, two of the app's editors (stars and
+# slow, which the view registers) and one of an editor that isn't registered
+# (image),
 # ?sortable=0 turns off moving and sorting rows and ?rows=10000 fills the sheet
 # with that many rows.
 class SheetsController < ApplicationController
@@ -42,7 +43,8 @@ class SheetsController < ApplicationController
         {key: "size", label: "Size", type: :choice, options: [["s", "Small"], ["m", "Medium"], ["l", "Large"]]},
         {key: "in_stock", label: "In stock", type: :boolean},
         {key: "rating", label: "Rating", type: :stars},
-        {key: "photo", label: "Photo", type: :image}
+        {key: "photo", label: "Photo", type: :image},
+        {key: "count", label: "Count", type: :slow}
       )
     end
     columns

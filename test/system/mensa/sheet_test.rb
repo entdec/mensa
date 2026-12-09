@@ -818,6 +818,61 @@ class SheetTest < ApplicationSystemTestCase
     paste "crate.png"
     assert_selector ".mensa-sheet__status", text: "1 cell didn't fit"
     assert_cell 0, 7, "box.png"
+
+    # Delete and cut don't clear it either
+    type :delete
+    assert_cell 0, 7, "box.png"
+    assert_equal "box.png", clipboard_event("cut")["text"]
+    assert_cell 0, 7, "box.png"
+  end
+
+  test "an editor registered after the sheet is shown draws its cells" do
+    visit sheet_url(types: 1)
+    assert_cell 0, 7, "box.png"
+
+    # A module script of the page's, as WebDriver's scripts don't use its import map
+    execute_script(<<~JS)
+      const script = document.createElement("script")
+      script.type = "module"
+      script.textContent = `
+        import { registerSheetEditor } from "mensa/sheet"
+        registerSheetEditor("image", {render: (value) => "[" + value + "]", text: (value) => "image " + value})
+      `
+      document.head.appendChild(script)
+    JS
+    assert_cell 0, 7, "[box.png]"
+
+    # Copied by its text
+    cell(0, 7).click
+    assert_equal "image box.png", clipboard_event("copy")["text"]
+  end
+
+  test "edits of an app's editor are waited for together, each cell marked and left alone until done" do
+    visit sheet_url(types: 1)
+
+    cell(0, 8).click
+    type :enter
+    assert_selector ".mensa-sheet td.mensa-sheet__cell--pending[data-row='0'][data-col='8'][aria-busy='true']"
+
+    # Its cell takes no paste, keys or another edit meanwhile
+    paste "9"
+    assert_selector ".mensa-sheet__status", text: "1 cell didn't fit"
+    type :enter
+    type :delete
+
+    cell(1, 8).click
+    type :enter
+    assert_selector ".mensa-sheet td.mensa-sheet__cell--pending", count: 2
+
+    execute_script("window.resolveSlow(5)")
+    assert_cell 0, 8, "#5"
+    execute_script("window.resolveSlow(7)")
+    assert_cell 1, 8, "#7"
+    assert_no_selector ".mensa-sheet td.mensa-sheet__cell--pending"
+    assert_raises(Selenium::WebDriver::Error::JavascriptError) { execute_script("window.resolveSlow(1)") }
+
+    click_button "Save"
+    assert_equal [5, 7], result["rows"].first(2).map { |row| row["count"] }
   end
 
   private

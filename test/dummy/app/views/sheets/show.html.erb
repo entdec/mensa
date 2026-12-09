@@ -19,4 +19,13 @@
     edit(value, cell) { return Promise.resolve(3) },
     paste(text) { return /^\d$/.test(text.trim()) ? Number(text) : undefined }
   })
+
+  // One whose edit waits until the page calls window.resolveSlow(value), oldest first
+  const waiting = []
+  window.resolveSlow = (value) => waiting.shift()(value)
+  registerSheetEditor("slow", {
+    render(value) { return `#${value}` },
+    edit() { return new Promise((resolve) => waiting.push(resolve)) },
+    paste(text) { return /^\d+$/.test(text.trim()) ? Number(text) : undefined }
+  })
 </script>

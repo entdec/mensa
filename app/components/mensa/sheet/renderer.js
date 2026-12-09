@@ -1,5 +1,6 @@
-import { formatValue } from "mensa/sheet/values";
+import { formatValue, BUILT_IN_TYPES } from "mensa/sheet/values";
 import { sheetEditor } from "mensa/sheet";
+import { valueText } from "mensa/components/sheet/editors";
 
 // Draws a sheet's model as a grid: the header, and only the rows in view
 // (plus OVERSCAN either side) between two spacers that keep the scroll height.
@@ -8,13 +9,13 @@ import { sheetEditor } from "mensa/sheet";
 // data-col.
 //
 // What's selected is asked of options.selection() ({anchor, focus}) and
-// options.range() ({top, left, bottom, right}), so the controller owns it.
+// options.range() ({top, left, bottom, right}), so the controller owns it, as
+// cells waiting for an app's edit of options.pending(row, col).
 // Columns are as wide as options.widths() says ({key: px}), else 12rem.
 // Headers and row numbers carry a menu button, the headers a handle to
 // resize at their right edge and, with options.sortable, the row numbers a
 // handle to drag; the controller handles them.
 const OVERSCAN = 10;
-const BUILT_IN_TYPES = ["text", "long_text", "number", "date", "choice", "boolean"];
 const COLUMN_WIDTH = "12rem";
 const ROW_NUMBER_WIDTH = "4.5rem";
 const CHEVRON =
@@ -281,7 +282,7 @@ export class SheetRenderer {
             }
         }
 
-        const text = typeof value === "object" && !empty ? JSON.stringify(value) : formatValue(column.type, value, this.model.locale, column);
+        const text = valueText(column, value, this.model.locale);
         if (column.type !== "long_text") {
             td.textContent = text;
             return;
@@ -328,6 +329,10 @@ export class SheetRenderer {
         td.classList.toggle("mensa-sheet__cell--selected", selected);
         td.classList.toggle("mensa-sheet__cell--in-range", inRange && !selected);
         td.setAttribute("aria-selected", selected || inRange ? "true" : "false");
+        const pending = !!this.options.pending?.(row, col);
+        td.classList.toggle("mensa-sheet__cell--pending", pending);
+        if (pending) td.setAttribute("aria-busy", "true");
+        else td.removeAttribute("aria-busy");
     }
 
     cellId(row, col) {

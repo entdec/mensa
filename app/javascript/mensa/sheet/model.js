@@ -4,9 +4,8 @@
 // Every operation is prepared first (checked, its values worked out) and then
 // pushed as a command whose apply and revert only move what was prepared, so
 // redo and undo always reach the same state. One user action is one command.
-import { parseValue, formatValue } from "mensa/sheet/values"
+import { parseValue, formatValue, BUILT_IN_TYPES } from "mensa/sheet/values"
 
-const BUILT_IN_TYPES = ["text", "long_text", "number", "date", "choice", "boolean"]
 const CHECKED_TYPES = ["number", "date", "boolean", "choice"]
 
 function isEmpty (value) {
@@ -52,10 +51,13 @@ function keyFrom (label) {
 export class SheetModel {
   // parse(column, text), when given, reads a non-empty text typed or pasted into a column before the
   // built-in types do: undefined leaves it to them, null refuses it (a paste counts it as skipped), else it
-  // returns {value}. Apps' editors read what's pasted through it.
-  constructor ({ columns = [], rows = [], extraColumns = false, extraTypes = ["text"], locale = "en", columnLabel, parse } = {}) {
+  // returns {value}. Apps' editors read what's pasted through it. locked(column, row), when given, makes
+  // cells as readonly ones for setCells, clear and paste: a whole column when it's true without a row (row
+  // undefined), else the row's cell.
+  constructor ({ columns = [], rows = [], extraColumns = false, extraTypes = ["text"], locale = "en", columnLabel, parse, locked } = {}) {
     this.extraColumns = !!extraColumns
     this.parseHook = parse
+    this.lockedHook = locked
     this.extraTypes = (extraTypes || ["text"]).map(String)
     this.locale = locale
     this.columnLabel = columnLabel || ((n) => "Column " + n)
@@ -114,18 +116,19 @@ export class SheetModel {
   // Cells
 
   // Each change is {rowId, key, text} (parsed for the column) or {rowId, key, value} (kept as given, an
-  // editor's value). Readonly columns, unknown rows and keys are skipped. Changes with rowId null go into one
-  // new row at the end, added only when one of them has a value.
+  // editor's value). Readonly and locked cells, unknown rows and keys are skipped. Changes with rowId null go
+  // into one new row at the end, added only when one of them has a value.
   setCells (changes) {
     const newRow = { id: this._newId() }
     const edits = new Edits()
 
     for (const change of changes) {
       const column = this._columns[this.columnIndex(change.key)]
-      if (!column || column.readonly) continue
+      if (!column) continue
 
-      const row = change.rowId === null || change.rowId === undefined ? newRow : this._rows[this.rowIndex(change.rowId)]
-      if (!row) continue
+      const isNew = change.rowId === null || change.rowId === undefined
+      const row = isNew ? newRow : this._rows[this.rowIndex(change.rowId)]
+      if (!row || this._locked(column, isNew ? undefined : row)) continue
 
       if ("value" in change && !("text" in change)) {
         edits.set(row, column.key, change.value)
@@ -149,7 +152,7 @@ export class SheetModel {
     for (let r = Math.max(range.top, 0); r <= bottom; r++) {
       for (let c = Math.max(range.left, 0); c <= right; c++) {
         const column = this._columns[c]
-        if (!column.readonly) edits.set(this._rows[r], column.key, undefined)
+        if (!this._locked(column, this._rows[r])) edits.set(this._rows[r], column.key, undefined)
       }
     }
     this._change({ edits })
@@ -189,7 +192,7 @@ export class SheetModel {
         addedColumns.push({ column, index: this._columns.length + addedColumns.length })
       }
 
-      if (!column || column.readonly) {
+      if (!column || this._locked(column)) {
         if (!(fill && column)) skipped += grid.filter((cells) => !isEmpty(cells[j])).length
         targets.push(null)
       } else {
@@ -197,11 +200,13 @@ export class SheetModel {
       }
     }
 
-    // Each text read for its column first: what's refused is skipped, and adds no row
-    const reads = grid.map((cells) => cells.map((text, j) => {
+    // Each text read for its column first: what's refused or locked is skipped (not counted in a fill), and
+    // adds no row
+    const reads = grid.map((cells, i) => cells.map((text, j) => {
       if (!targets[j]) return null
-      const read = this._read(targets[j], text)
-      if (!read) skipped++
+      const row = this._rows[range.top + i]
+      const read = row && this._locked(targets[j], row) ? null : this._read(targets[j], text)
+      if (!read && !fill && !isEmpty(text)) skipped++
       return read
     }))
     let lastRow = -1
@@ -439,6 +444,11 @@ export class SheetModel {
   _parse (column, text) {
     const { value } = parseValue(column.type, text, this.locale, column)
     return value === null ? undefined : value
+  }
+
+  // Whether a column (without a row) or a row's cell can't be changed.
+  _locked (column, row) {
+    return !!column.readonly || !!(this.lockedHook && this.lockedHook(column, row))
   }
 
   // A text typed or pasted as {value}, or null when the parse option refuses it.
