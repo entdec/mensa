@@ -641,7 +641,81 @@ class SheetTest < ApplicationSystemTestCase
     assert_in_delta 48, header_width(1), 1
   end
 
+  test "Shift+F10 on many selected rows opens the row menu under the row in view" do
+    visit sheet_url(rows: 100)
+
+    find(".mensa-sheet th[data-row='0']").click
+    type [:shift, *Array.new(40, :down)]
+    assert_selected 40, 0
+    # Sent to the focused grid as keys only: WebDriver's send_keys scrolls its element into view first
+    page.driver.browser.action.key_down(:shift).send_keys(:f10).key_up(:shift).perform
+
+    assert_selector ".mensa-sheet__menu[role='menu']"
+    assert_equal "Insert row above", evaluate_script("document.activeElement.textContent")
+    choose_in_menu "Delete rows"
+    assert_equal "Question 42", cell(0, 0).text
+  end
+
+  test "clicking elsewhere saves the typed column name" do
+    visit sheet_url(extra: 1)
+
+    open_column_menu 2
+    choose_in_menu "Insert column right"
+    open_column_menu 3
+    choose_in_menu "Rename column"
+    find(".mensa-sheet__menu input").fill_in with: "Notes"
+    cell(1, 0).click
+
+    assert_no_selector ".mensa-sheet__menu"
+    assert_selector ".mensa-sheet th[data-col='3']", text: "Notes"
+  end
+
+  test "a deleted column's width is no longer kept" do
+    visit sheet_url(extra: 1)
+
+    open_column_menu 2
+    choose_in_menu "Insert column right"
+    handle = find(".mensa-sheet th[data-col='3'] .mensa-sheet__resize")
+    page.driver.browser.action.click_and_hold(handle.native).move_by(50, 0).release.perform
+    assert_equal ["column_4"], stored_widths.keys
+
+    open_column_menu 3
+    choose_in_menu "Delete column"
+    assert_no_selector ".mensa-sheet th[data-col='3']"
+    assert_equal({}, stored_widths)
+  end
+
+  test "the menu buttons are hidden from the cells' names" do
+    visit sheet_url
+
+    assert_equal "true", find(".mensa-sheet th[data-col='0'] .mensa-sheet__menu-button", visible: :all)["aria-hidden"]
+    assert_equal "true", find(".mensa-sheet th[data-row='0'] .mensa-sheet__menu-button", visible: :all)["aria-hidden"]
+  end
+
+  test "selecting a column keeps the view where it is" do
+    visit sheet_url(rows: 100)
+
+    assert_selector ".mensa-sheet td[data-row='0'][data-col='0']"
+    execute_script("document.querySelector('.mensa-sheet__scroller').scrollTop = 30 * document.querySelector('.mensa-sheet__row').offsetHeight")
+    assert_selector ".mensa-sheet td", text: "Question 31"
+    scroll_top = evaluate_script("document.querySelector('.mensa-sheet__scroller').scrollTop")
+
+    find(".mensa-sheet th[data-col='1']").click
+    assert_selected 30, 1
+    assert_equal scroll_top, evaluate_script("document.querySelector('.mensa-sheet__scroller').scrollTop")
+
+    # The whole column is selected: Delete clears its first row too
+    type :delete
+    execute_script("document.querySelector('.mensa-sheet__scroller').scrollTop = 0")
+    assert_equal "", cell(0, 1).text
+    assert_equal "Question 1", cell(0, 0).text
+  end
+
   private
+
+  def stored_widths
+    evaluate_script("JSON.parse(localStorage.getItem('mensa:sheet:list[sheet]') || '{}').widths || {}")
+  end
 
   def open_column_menu(col)
     header = find(".mensa-sheet th[data-col='#{col}']")

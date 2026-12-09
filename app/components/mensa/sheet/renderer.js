@@ -172,6 +172,8 @@ export class SheetRenderer {
         button.className = "mensa-sheet__menu-button";
         button.tabIndex = -1;
         button.setAttribute("aria-label", label);
+        // Out of the cells' names: from the keyboard, Shift+F10 opens the menus
+        button.setAttribute("aria-hidden", "true");
         button.setAttribute("aria-haspopup", "menu");
         button.setAttribute("aria-expanded", "false");
         button.innerHTML = CHEVRON;
@@ -304,6 +306,12 @@ export class SheetRenderer {
         const first = Math.max(Math.floor(top / this.rowHeight) - OVERSCAN, 0);
         const end = Math.ceil((top + this.scroller.clientHeight) / this.rowHeight) + OVERSCAN;
         return { first: Math.min(first, last), last: Math.min(end, last) };
+    }
+
+    // The first row wholly in view, below the sticky header.
+    topRow() {
+        if (!this.rowHeight) return 0;
+        return Math.min(Math.ceil(this.scroller.scrollTop / this.rowHeight), this.rowCount - 1);
     }
 
     // The cell's element, or null when it isn't drawn.
