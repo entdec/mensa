@@ -18,6 +18,11 @@ nl:
       column_label: "Kolom %{n}"
       insert_above: Rij hierboven invoegen
       insert_below: Rij hieronder invoegen
+      row_menu: Rijmenu
+      column_menu: Kolommenu
+      move_up: Rij omhoog
+      move_down: Rij omlaag
+      drag_row: Sleep om te verplaatsen
       delete_rows: Rijen verwijderen
       add_left: Kolom links invoegen
       add_right: Kolom rechts invoegen

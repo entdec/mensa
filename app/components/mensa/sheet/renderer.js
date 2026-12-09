@@ -8,9 +8,17 @@ import { formatValue } from "mensa/sheet/values";
 //
 // What's selected is asked of options.selection() ({anchor, focus}) and
 // options.range() ({top, left, bottom, right}), so the controller owns it.
+// Columns are as wide as options.widths() says ({key: px}), else 12rem.
+// Headers and row numbers carry a menu button, the headers a handle to
+// resize at their right edge and, with options.sortable, the row numbers a
+// handle to drag; the controller handles them.
 const OVERSCAN = 10;
 const COLUMN_WIDTH = "12rem";
-const ROW_NUMBER_WIDTH = "3.5rem";
+const ROW_NUMBER_WIDTH = "4.5rem";
+const CHEVRON =
+    '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd"/></svg>';
+const GRIP =
+    '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="7" cy="5" r="1.5"/><circle cx="13" cy="5" r="1.5"/><circle cx="7" cy="10" r="1.5"/><circle cx="13" cy="10" r="1.5"/><circle cx="7" cy="15" r="1.5"/><circle cx="13" cy="15" r="1.5"/></svg>';
 
 export class SheetRenderer {
     constructor(element, model, options = {}) {
@@ -74,12 +82,18 @@ export class SheetRenderer {
         const columns = this.model.columns;
         this.table.setAttribute("aria-rowcount", this.rowCount + 1);
         this.table.setAttribute("aria-colcount", columns.length + 1);
-        this.table.style.width = `max(100%, calc(${ROW_NUMBER_WIDTH} + ${columns.length} * ${COLUMN_WIDTH}))`;
 
         const signature = columns.map((column) => `${column.key}:${column.label}:${column.type}`).join("|");
         if (signature !== this.columnsSignature) {
             this.columnsSignature = signature;
             this.renderHeader(columns);
+        }
+        const widths = this.widths();
+        const widthsSignature = columns.map((column) => widths[column.key] || "").join("|");
+        if (widthsSignature !== this.widthsSignature || signature !== this.colsSignature) {
+            this.widthsSignature = widthsSignature;
+            this.colsSignature = signature;
+            this.renderWidths(columns, widths);
         }
 
         const { first, last } = this.visibleRows();
@@ -106,10 +120,27 @@ export class SheetRenderer {
         }
     }
 
-    renderHeader(columns) {
-        const cols = [this.col(ROW_NUMBER_WIDTH), ...columns.map(() => this.col(COLUMN_WIDTH))];
-        this.colgroup.replaceChildren(...cols);
+    widths() {
+        return this.options.widths?.() || {};
+    }
 
+    // The columns' widths, and the table's as their sum: a dragged edge
+    // follows the pointer.
+    renderWidths(columns, widths) {
+        const width = (column) => (widths[column.key] ? `${widths[column.key]}px` : COLUMN_WIDTH);
+        this.colgroup.replaceChildren(this.col(ROW_NUMBER_WIDTH), ...columns.map((column) => this.col(width(column))));
+        this.table.style.width = `calc(${[ROW_NUMBER_WIDTH, ...columns.map(width)].join(" + ")})`;
+    }
+
+    // A column's width while its edge is dragged (the controller keeps it).
+    setWidth(col, px) {
+        const columns = this.model.columns;
+        if (!columns[col]) return;
+        this.renderWidths(columns, { ...this.widths(), [columns[col].key]: px });
+        this.widthsSignature = null;
+    }
+
+    renderHeader(columns) {
         const tr = document.createElement("tr");
         tr.setAttribute("role", "row");
         tr.setAttribute("aria-rowindex", 1);
@@ -123,10 +154,28 @@ export class SheetRenderer {
             th.setAttribute("role", "columnheader");
             th.setAttribute("aria-colindex", col + 2);
             th.dataset.col = col;
-            th.textContent = column.label;
+            const label = document.createElement("span");
+            label.className = "mensa-sheet__header-label";
+            label.textContent = column.label;
+            const resize = document.createElement("span");
+            resize.className = "mensa-sheet__resize";
+            resize.setAttribute("aria-hidden", "true");
+            th.append(label, this.menuButton(this.i18n.column_menu || "Column menu"), resize);
             tr.appendChild(th);
         });
         this.thead.replaceChildren(tr);
+    }
+
+    menuButton(label) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "mensa-sheet__menu-button";
+        button.tabIndex = -1;
+        button.setAttribute("aria-label", label);
+        button.setAttribute("aria-haspopup", "menu");
+        button.setAttribute("aria-expanded", "false");
+        button.innerHTML = CHEVRON;
+        return button;
     }
 
     col(width) {
@@ -160,7 +209,20 @@ export class SheetRenderer {
         number.setAttribute("role", "rowheader");
         number.setAttribute("aria-colindex", 1);
         number.dataset.row = row;
-        number.textContent = data ? row + 1 : "";
+        if (data) {
+            if (this.options.sortable) {
+                const handle = document.createElement("span");
+                handle.className = "mensa-sheet__drag-handle";
+                handle.setAttribute("aria-hidden", "true");
+                handle.title = this.i18n.drag_row || "";
+                handle.innerHTML = GRIP;
+                number.appendChild(handle);
+            }
+            const label = document.createElement("span");
+            label.className = "mensa-sheet__row-label";
+            label.textContent = row + 1;
+            number.append(label, this.menuButton(this.i18n.row_menu || "Row menu"));
+        }
         tr.appendChild(number);
 
         columns.forEach((column, col) => tr.appendChild(this.renderCell(row, col, column, data)));
@@ -193,10 +255,28 @@ export class SheetRenderer {
         return td;
     }
 
-    // Updates only what's selected, on the cells drawn.
+    // Updates only what's selected, on the cells drawn, and marks the
+    // headers and row numbers that hold it (their buttons show): the selected
+    // cell's, and those of whole columns or rows selected.
     renderSelection() {
         this.tbody.querySelectorAll("td[data-col]").forEach((td) => this.markSelection(td, +td.dataset.row, +td.dataset.col));
         const focus = this.options.selection?.()?.focus;
+        const range = this.options.range?.();
+        if (focus && range) {
+            const lastRow = Math.max(this.model.rows.length - 1, 0);
+            const columns = range.top === 0 && range.bottom >= lastRow;
+            const rows = range.left === 0 && range.right === this.model.columns.length - 1;
+            this.thead.querySelectorAll("th[data-col]").forEach((th) => {
+                const col = +th.dataset.col;
+                const active = col === focus.col || (columns && col >= range.left && col <= range.right);
+                th.classList.toggle("mensa-sheet__header--active", active);
+            });
+            this.tbody.querySelectorAll("th[data-row]").forEach((th) => {
+                const row = +th.dataset.row;
+                const active = row === focus.row || (rows && row >= range.top && row <= range.bottom);
+                th.classList.toggle("mensa-sheet__row-number--active", active);
+            });
+        }
         if (focus && this.cellAt(focus.row, focus.col)) this.table.setAttribute("aria-activedescendant", this.cellId(focus.row, focus.col));
         else this.table.removeAttribute("aria-activedescendant");
     }
@@ -264,6 +344,33 @@ export class SheetRenderer {
             width: box.width,
             height: box.height,
         };
+    }
+
+    // Where rows dropped at the pointer would go: before the row at the
+    // returned index (rows.length: after the last).
+    dropIndex(clientY) {
+        if (!this.rowHeight) return 0;
+        const top = this.tbody.getBoundingClientRect().top;
+        return Math.min(Math.max(Math.round((clientY - top) / this.rowHeight), 0), this.model.rows.length);
+    }
+
+    // A line where dropped rows would go; null hides it.
+    showDropLine(index) {
+        if (index === null) {
+            this.dropLine?.remove();
+            this.dropLine = null;
+            return;
+        }
+        if (!this.dropLine) {
+            this.dropLine = document.createElement("div");
+            this.dropLine.className = "mensa-sheet__drop-line";
+            this.dropLine.setAttribute("aria-hidden", "true");
+            this.scroller.appendChild(this.dropLine);
+        }
+        const outer = this.scroller.getBoundingClientRect();
+        const top = this.tbody.getBoundingClientRect().top - outer.top + this.scroller.scrollTop - this.scroller.clientTop;
+        this.dropLine.style.top = `${top + index * (this.rowHeight || 0) - 1}px`;
+        this.dropLine.style.width = `${this.table.offsetWidth}px`;
     }
 
     disconnect() {

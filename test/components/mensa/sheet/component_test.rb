@@ -79,6 +79,11 @@ class SheetComponentTest < ViewComponent::TestCase
     assert_equal "1 cel paste niet", config["i18n"]["not_fitted_one"]
     assert_equal "%{count} cellen pasten niet", config["i18n"]["not_fitted_other"]
     assert_equal "Klembord", config["i18n"]["clipboard"]
+    assert_equal "Rijmenu", config["i18n"]["row_menu"]
+    assert_equal "Kolommenu", config["i18n"]["column_menu"]
+    assert_equal "Rij omhoog", config["i18n"]["move_up"]
+    assert_equal "Rij omlaag", config["i18n"]["move_down"]
+    assert_equal "Sleep om te verplaatsen", config["i18n"]["drag_row"]
   end
 
   test "the config has the English labels" do
@@ -87,6 +92,11 @@ class SheetComponentTest < ViewComponent::TestCase
     assert_equal "1 cell didn't fit", config["i18n"]["not_fitted_one"]
     assert_equal "%{count} cells didn't fit", config["i18n"]["not_fitted_other"]
     assert_equal "Clipboard", config["i18n"]["clipboard"]
+    assert_equal "Row menu", config["i18n"]["row_menu"]
+    assert_equal "Column menu", config["i18n"]["column_menu"]
+    assert_equal "Move row up", config["i18n"]["move_up"]
+    assert_equal "Move row down", config["i18n"]["move_down"]
+    assert_equal "Drag to move", config["i18n"]["drag_row"]
   end
 
   test "the input's value parses back to the same rows" do

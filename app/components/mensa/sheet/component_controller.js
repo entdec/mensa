@@ -2,6 +2,7 @@ import ApplicationController from "mensa/controllers/application_controller";
 import { SheetModel } from "mensa/sheet/model";
 import { formatValue, parseTSV, toTSV } from "mensa/sheet/values";
 import { SheetRenderer } from "mensa/components/sheet/renderer";
+import { SheetMenu } from "mensa/components/sheet/menu";
 
 // A sheet: its model made from the config, drawn by the renderer, a selected
 // cell moved and edited as in tables, and the form's hidden input written
@@ -11,7 +12,14 @@ import { SheetRenderer } from "mensa/components/sheet/renderer";
 // rows, the empty row below the last being rows.length, and its columns);
 // range() is the rectangle between them. Copy, cut and paste work on it, as
 // do Delete and the undo keys.
+//
+// Rows and columns have a menu (their button, or Shift+F10 and the context
+// menu key on the selection): rows inserted, moved and deleted, columns
+// sorted by, moved, and extra ones added, renamed, retyped and deleted. Rows
+// are dragged by their handle, columns resized at their header's edge, their
+// widths kept in localStorage under the config's storageKey.
 const WRITE_DELAY = 150;
+const MIN_WIDTH_REM = 3;
 
 export default class SheetComponentController extends ApplicationController {
     static targets = ["config", "input"];
@@ -33,13 +41,19 @@ export default class SheetComponentController extends ApplicationController {
 
         // A page restored from Turbo's cache has the grid drawn already
         this.element
-            .querySelectorAll(":scope > .mensa-sheet__scroller, :scope > .mensa-sheet__status, :scope > .mensa-sheet__clipboard")
+            .querySelectorAll(
+                ":scope > .mensa-sheet__scroller, :scope > .mensa-sheet__status, :scope > .mensa-sheet__clipboard, :scope > .mensa-sheet__menu",
+            )
             .forEach((element) => element.remove());
+        this.sortable = this.config.sortable !== false;
+        this.widths = this.storedWidths();
         this.renderer = new SheetRenderer(this.element, this.model, {
             i18n: this.i18n,
             label: this.config.label,
+            sortable: this.sortable,
             selection: () => this.selection,
             range: () => this.range(),
+            widths: () => this.widths,
         });
         this.grid = this.renderer.table;
         this.grid.setAttribute("aria-multiselectable", "true");
@@ -48,12 +62,17 @@ export default class SheetComponentController extends ApplicationController {
         this.status.setAttribute("role", "status");
         this.element.appendChild(this.status);
         this.clipboard = this.clipboardTarget();
+        this.menu = new SheetMenu(this.element, { onClose: (refocus) => refocus && this.focusGrid() });
 
         this.listeners = [
             [this.grid, "keydown", (event) => this.keydown(event)],
             [this.grid, "mousedown", (event) => this.mousedown(event)],
             [this.grid, "mousemove", (event) => this.drag(event)],
             [this.grid, "dblclick", (event) => this.doubleClick(event)],
+            [this.grid, "click", (event) => this.menuButtonClick(event)],
+            [this.grid, "pointerdown", (event) => this.pointerdown(event)],
+            [this.element, "contextmenu", (event) => this.contextMenu(event)],
+            [this.renderer.scroller, "scroll", () => this.scrolled(), { passive: true }],
             [document, "mouseup", () => (this.dragging = null)],
             [document, "copy", (event) => this.copy(event)],
             [document, "cut", (event) => this.cut(event)],
@@ -79,6 +98,8 @@ export default class SheetComponentController extends ApplicationController {
         cancelAnimationFrame(this.sayFrame);
         this.status?.remove();
         this.clipboard?.remove();
+        this.menu?.disconnect();
+        this.endPointerDrag?.();
     }
 
     // --- Drawing and the input ---
@@ -206,7 +227,7 @@ export default class SheetComponentController extends ApplicationController {
     // A click selects, with Shift it extends the range; dragging on extends it
     // (over cells, columns' headers or rows' numbers, as it started).
     mousedown(event) {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || this.isControl(event.target)) return;
         const target = this.targetOf(event);
         if (!target) return;
         this.commit();
@@ -246,6 +267,11 @@ export default class SheetComponentController extends ApplicationController {
         }
     }
 
+    // The buttons and handles in headers and row numbers, which don't select.
+    isControl(element) {
+        return !!element.closest?.(".mensa-sheet__menu-button, .mensa-sheet__drag-handle, .mensa-sheet__resize");
+    }
+
     doubleClick(event) {
         const cell = this.cellOf(event);
         if (!cell) return;
@@ -259,7 +285,7 @@ export default class SheetComponentController extends ApplicationController {
     // Handlers in turn, until one takes the key (returns true). Ranges,
     // clipboard and menus add theirs before these.
     get keyHandlers() {
-        return [this.rangeKey, this.navigationKey, this.editingKey];
+        return [this.menuKey, this.rangeKey, this.navigationKey, this.editingKey];
     }
 
     keydown(event) {
@@ -372,6 +398,299 @@ export default class SheetComponentController extends ApplicationController {
             return true;
         }
         return false;
+    }
+
+    // --- Menus ---
+
+    // Shift+F10 or the context menu key: the row menu when whole rows are
+    // selected, else the selected cell's column's.
+    menuKey(event) {
+        const contextKey = event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+        if (!contextKey || event.ctrlKey || event.metaKey || event.altKey) return false;
+        this.openMenuForSelection();
+        return true;
+    }
+
+    openMenuForSelection() {
+        const { top, left, right } = this.range();
+        const wholeRows = left === 0 && right === this.columnCount - 1;
+        if (wholeRows && top < this.model.rows.length) this.openRowMenu(top);
+        else if (this.columnCount) this.openColumnMenu(this.selection.focus.col);
+    }
+
+    // The menu button in a column's header or a row's number.
+    menuButtonClick(event) {
+        const button = event.target.closest(".mensa-sheet__menu-button");
+        if (!button || !this.grid.contains(button)) return;
+        event.preventDefault();
+        if (this.menu.isOpen && this.menu.opener === button) return this.menu.close(true);
+        this.commit();
+        const th = button.closest("th");
+        if (th.dataset.col !== undefined) this.openColumnMenu(+th.dataset.col, button);
+        else this.openRowMenu(+th.dataset.row, button);
+    }
+
+    // A right click on a header or a row number opens its menu; one from the
+    // keyboard (on the grid itself) the selection's. Cells keep the browser's.
+    contextMenu(event) {
+        if (this.menu.isOpen && this.menu.element.contains(event.target)) return event.preventDefault();
+        if (event.target === this.grid) {
+            event.preventDefault();
+            if (!this.menu.isOpen) this.openMenuForSelection();
+            return;
+        }
+        const target = this.targetOf(event);
+        if (!target || target.kind === "cell") return;
+        if (target.kind === "row" && target.row >= this.model.rows.length) return;
+        event.preventDefault();
+        this.commit();
+        if (target.kind === "column") this.openColumnMenu(target.col);
+        else this.openRowMenu(target.row);
+    }
+
+    // The menu lies over the grid: it closes when the grid scrolls (not from
+    // the scrolling that opening it did).
+    scrolled() {
+        if (this.menu.isOpen && performance.now() - this.menu.openedAt > 200) this.menu.close(false);
+    }
+
+    // The rows a row's menu acts on: the selected rows when whole rows are
+    // selected and it's one of them, else it alone (then selected).
+    menuRows(row) {
+        const { top, bottom, left, right } = this.range();
+        const wholeRows = left === 0 && right === this.columnCount - 1;
+        if (!(wholeRows && row >= top && row <= bottom)) {
+            this.selectTarget({ kind: "row", row }, false);
+            return { top: row, bottom: row };
+        }
+        return { top, bottom: Math.min(bottom, this.model.rows.length - 1) };
+    }
+
+    openRowMenu(row, opener = null) {
+        if (row >= this.model.rows.length) return;
+        const { top, bottom } = this.menuRows(row);
+        const count = bottom - top + 1;
+        const ids = () => this.model.rows.slice(top, bottom + 1).map((data) => data.id);
+        const t = this.i18n;
+        const items = [
+            { label: t.insert_above || "Insert row above", action: () => this.insertRows(top, count) },
+            { label: t.insert_below || "Insert row below", action: () => this.insertRows(bottom + 1, count) },
+        ];
+        if (this.sortable) {
+            items.push({ separator: true });
+            if (top > 0) items.push({ label: t.move_up || "Move row up", action: () => this.moveRows(ids(), top - 1) });
+            if (bottom < this.model.rows.length - 1) {
+                items.push({ label: t.move_down || "Move row down", action: () => this.moveRows(ids(), top + 1) });
+            }
+        }
+        items.push({ separator: true }, { label: t.delete_rows || "Delete rows", action: () => this.deleteRows(ids(), top) });
+        this.openMenu(items, opener || this.renderer.tbody.querySelector(`th[data-row="${row}"]`), t.row_menu, opener);
+    }
+
+    openColumnMenu(col, opener = null) {
+        const column = this.model.columns[col];
+        if (!column) return;
+        // The selected columns stay selected, else this one is
+        const { top, bottom, left, right } = this.range();
+        if (!(col >= left && col <= right && top === 0 && bottom >= this.lastRow)) this.selectTarget({ kind: "column", col }, false);
+        const t = this.i18n;
+        const key = column.key;
+        const items = [];
+        if (this.sortable) {
+            items.push(
+                { label: t.sort_ascending || "Sort ascending", action: () => this.sortBy(key, "asc") },
+                { label: t.sort_descending || "Sort descending", action: () => this.sortBy(key, "desc") },
+                { separator: true },
+            );
+        }
+        if (this.model.extraColumns) {
+            items.push(
+                { label: t.add_left || "Insert column left", action: () => this.addColumn(col) },
+                { label: t.add_right || "Insert column right", action: () => this.addColumn(col + 1) },
+            );
+        }
+        if (col > 0) items.push({ label: t.move_left || "Move left", action: () => this.moveColumn(key, col - 1) });
+        if (col < this.columnCount - 1) items.push({ label: t.move_right || "Move right", action: () => this.moveColumn(key, col + 1) });
+        if (column.extra) {
+            items.push(
+                { separator: true },
+                { label: t.rename || "Rename column", action: () => this.renameColumn(key) },
+                {
+                    group: t.type || "Column type",
+                    items: this.model.extraTypes.map((type) => ({
+                        label: t[`type_${type}`] || type,
+                        checked: column.type === type,
+                        action: () => this.model.retypeColumn(key, type),
+                    })),
+                },
+                { separator: true },
+                { label: t.delete_column || "Delete column", action: () => this.deleteColumn(key) },
+            );
+        }
+        const anchor = opener || this.renderer.thead.querySelector(`th[data-col="${col}"]`);
+        this.openMenu(items, anchor, t.column_menu, opener);
+    }
+
+    // Separators only between items.
+    openMenu(items, anchor, label, opener) {
+        if (!anchor) return;
+        const shown = items.filter((item, index) => !(item.separator && (index === 0 || items[index - 1].separator)));
+        if (shown[shown.length - 1]?.separator) shown.pop();
+        this.menu.open(shown, anchor, { label, opener });
+    }
+
+    // --- Rows and columns ---
+
+    // Inserted rows are selected.
+    insertRows(index, count) {
+        this.model.insertRows(index, count);
+        this.selectRows(index, index + count - 1);
+    }
+
+    // Moved rows stay selected; toIndex is where they start afterwards.
+    moveRows(ids, toIndex) {
+        this.model.moveRows(ids, toIndex);
+        const top = this.model.rowIndex(ids[0]);
+        this.selectRows(top, top + ids.length - 1);
+    }
+
+    // The selection moves to the row that took the first deleted one's place.
+    deleteRows(ids, top) {
+        const col = this.selection.focus.col;
+        this.model.deleteRows(ids);
+        this.select(top, col);
+    }
+
+    selectRows(top, bottom) {
+        this.selectRange({ row: bottom, col: this.columnCount - 1 }, { row: top, col: 0 });
+    }
+
+    sortBy(key, direction) {
+        this.model.sortBy(key, direction);
+        this.render();
+    }
+
+    addColumn(index) {
+        const key = this.model.addColumn(index);
+        this.selectTarget({ kind: "column", col: this.model.columnIndex(key) }, false);
+    }
+
+    // The selection goes with the column.
+    moveColumn(key, toIndex) {
+        this.model.moveColumn(key, toIndex);
+        this.selectTarget({ kind: "column", col: this.model.columnIndex(key) }, false);
+    }
+
+    renameColumn(key) {
+        const column = this.model.columns[this.model.columnIndex(key)];
+        const anchor = this.renderer.thead.querySelector(`th[data-col="${this.model.columnIndex(key)}"]`);
+        if (!column || !anchor) return;
+        this.menu.prompt({
+            label: this.i18n.rename || "Rename column",
+            value: column.label,
+            save: (label) => {
+                if (label.trim()) this.model.renameColumn(key, label);
+            },
+        });
+        this.menu.place(anchor);
+    }
+
+    // A column with data is deleted only when confirmed.
+    deleteColumn(key) {
+        const hasData = this.model.rows.some((data) => data[key] !== undefined && data[key] !== null && data[key] !== "");
+        if (hasData && !window.confirm(this.i18n.confirm_delete_column || "This column has data. Delete it anyway?")) return;
+        this.model.deleteColumn(key);
+        this.select(this.selection.focus.row, this.selection.focus.col);
+    }
+
+    // --- Dragging rows and resizing columns ---
+
+    pointerdown(event) {
+        if (event.button !== 0) return;
+        const handle = event.target.closest(".mensa-sheet__drag-handle, .mensa-sheet__resize");
+        if (!handle || !this.grid.contains(handle)) return;
+        event.preventDefault();
+        this.commit();
+        this.menu.close(false);
+        this.focusGrid();
+        if (handle.classList.contains("mensa-sheet__resize")) this.startResize(event, +handle.closest("th").dataset.col);
+        else this.startRowDrag(+handle.closest("th").dataset.row);
+    }
+
+    // Follows the pointer until it's let go (or the drag cancelled).
+    pointerDrag(move, end) {
+        const onMove = (event) => move(event);
+        const onUp = (event) => {
+            this.endPointerDrag();
+            end(event);
+        };
+        const onCancel = () => {
+            this.endPointerDrag();
+            end(null);
+        };
+        document.addEventListener("pointermove", onMove);
+        document.addEventListener("pointerup", onUp);
+        document.addEventListener("pointercancel", onCancel);
+        this.endPointerDrag = () => {
+            document.removeEventListener("pointermove", onMove);
+            document.removeEventListener("pointerup", onUp);
+            document.removeEventListener("pointercancel", onCancel);
+            this.endPointerDrag = null;
+        };
+    }
+
+    // A selected block of whole rows moves together; another row alone.
+    startRowDrag(row) {
+        const { top, bottom } = this.menuRows(row);
+        const ids = this.model.rows.slice(top, bottom + 1).map((data) => data.id);
+        this.pointerDrag(
+            (event) => this.renderer.showDropLine(this.renderer.dropIndex(event.clientY)),
+            (event) => {
+                this.renderer.showDropLine(null);
+                if (!event) return;
+                // Dropped before the row at index: moved rows above it don't count
+                const index = this.renderer.dropIndex(event.clientY);
+                const above = ids.filter((id) => this.model.rowIndex(id) < index).length;
+                this.moveRows(ids, index - above);
+            },
+        );
+    }
+
+    startResize(event, col) {
+        const column = this.model.columns[col];
+        const th = this.renderer.thead.querySelector(`th[data-col="${col}"]`);
+        if (!column || !th) return;
+        const start = event.clientX;
+        const startWidth = th.getBoundingClientRect().width;
+        const min = MIN_WIDTH_REM * parseFloat(getComputedStyle(document.documentElement).fontSize || "16");
+        const width = (clientX) => Math.round(Math.max(startWidth + clientX - start, min));
+        this.pointerDrag(
+            (move) => this.renderer.setWidth(col, width(move.clientX)),
+            (end) => {
+                if (end) this.widths = { ...this.widths, [column.key]: width(end.clientX) };
+                this.storeWidths();
+                this.render();
+            },
+        );
+    }
+
+    storedWidths() {
+        try {
+            const stored = JSON.parse(localStorage.getItem(this.config.storageKey) || "{}");
+            return stored && typeof stored.widths === "object" && stored.widths ? stored.widths : {};
+        } catch {
+            return {};
+        }
+    }
+
+    storeWidths() {
+        if (!this.config.storageKey) return;
+        try {
+            const stored = JSON.parse(localStorage.getItem(this.config.storageKey) || "{}") || {};
+            localStorage.setItem(this.config.storageKey, JSON.stringify({ ...stored, widths: this.widths }));
+        } catch {
+            // Without storage widths last until the page is left
+        }
     }
 
     // --- Clipboard ---

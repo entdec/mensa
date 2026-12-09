@@ -411,7 +411,263 @@ class SheetTest < ApplicationSystemTestCase
     assert_equal "First", cell(0, 0).text
   end
 
+  test "the row number's menu inserts rows above and below and deletes them" do
+    visit sheet_url
+
+    open_row_menu 1
+    choose_in_menu "Insert row above"
+    assert_no_selector ".mensa-sheet__menu"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='6']"
+    assert_equal "", cell(1, 0).text
+    assert_equal "Is it in stock?", cell(2, 0).text
+
+    open_row_menu 2
+    choose_in_menu "Insert row below"
+    assert_equal "", cell(3, 0).text
+    assert_equal "When does it ship?", cell(4, 0).text
+
+    open_row_menu 1
+    choose_in_menu "Delete rows"
+    assert_equal "Is it in stock?", cell(1, 0).text
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='6']"
+    assert_selected 1, 0
+  end
+
+  test "the selected rows are deleted at once" do
+    visit sheet_url
+
+    find(".mensa-sheet th[data-row='0']").click
+    find(".mensa-sheet th[data-row='1']").click(:shift)
+    open_row_menu 1
+    choose_in_menu "Delete rows"
+
+    assert_equal "When does it ship?", cell(0, 0).text
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='3']"
+    type [:control, "z"]
+    assert_equal "What does it cost?", cell(0, 0).text
+  end
+
+  test "dragging a row's handle moves it, and undo puts it back" do
+    visit sheet_url
+
+    number = find(".mensa-sheet th[data-row='0']")
+    number.hover
+    handle = number.find(".mensa-sheet__drag-handle")
+    # From the middle of the first row to the line below the third
+    page.driver.browser.action.click_and_hold(handle.native).move_by(0, 40).move_by(0, 40).release.perform
+
+    assert_equal ["Is it in stock?", "When does it ship?", "What does it cost?"], (0..2).map { |row| cell(row, 0).text }
+    assert_selected 2, 0
+    type [:control, "z"]
+    assert_equal ["What does it cost?", "Is it in stock?", "When does it ship?"], (0..2).map { |row| cell(row, 0).text }
+  end
+
+  test "the row menu moves the selected row up and down" do
+    visit sheet_url
+
+    open_row_menu 0
+    choose_in_menu "Move row down"
+    assert_equal "What does it cost?", cell(1, 0).text
+    open_row_menu 1
+    choose_in_menu "Move row up"
+    assert_equal "What does it cost?", cell(0, 0).text
+  end
+
+  test "without sortable rows have no handle and columns no sorting" do
+    visit sheet_url(sortable: 0)
+
+    find(".mensa-sheet th[data-row='0']").hover
+    assert_no_selector ".mensa-sheet__drag-handle", visible: :all
+    open_row_menu 0
+    within(".mensa-sheet__menu") { assert_no_button "Move row up" }
+    type :escape
+    open_column_menu 0
+    within(".mensa-sheet__menu") { assert_no_button "Sort ascending" }
+  end
+
+  test "the column menu sorts the rows, and undo restores their order" do
+    visit sheet_url
+
+    open_column_menu 0
+    choose_in_menu "Sort ascending"
+    assert_equal ["Is it in stock?", "What does it cost?", "When does it ship?"], (0..2).map { |row| cell(row, 0).text }
+
+    type [:control, "z"]
+    assert_equal ["What does it cost?", "Is it in stock?", "When does it ship?"], (0..2).map { |row| cell(row, 0).text }
+
+    open_column_menu 0
+    choose_in_menu "Sort descending"
+    assert_equal ["When does it ship?", "What does it cost?", "Is it in stock?"], (0..2).map { |row| cell(row, 0).text }
+  end
+
+  test "a known column's menu has no Rename, Type or Delete; it moves" do
+    visit sheet_url(extra: 1)
+
+    open_column_menu 0
+    within(".mensa-sheet__menu") do
+      assert_button "Insert column right"
+      assert_no_button "Rename column"
+      assert_no_selector "[role='menuitemradio']"
+      assert_no_button "Delete column"
+      assert_no_button "Move left"
+    end
+    choose_in_menu "Move right"
+
+    assert_equal %w[Price Question Due], column_labels
+    assert_selected 0, 1
+    click_button "Save"
+    assert_equal %w[price question due], result["columns"].map { |column| column["key"] }
+  end
+
+  test "an extra column is added as Kolom 4, renamed, retyped and submitted as extra" do
+    visit sheet_url(extra: 1, locale: "nl")
+
+    open_column_menu 2
+    choose_in_menu "Kolom rechts invoegen"
+    assert_selector ".mensa-sheet th[data-col='3']", text: "Kolom 4"
+
+    open_column_menu 3
+    choose_in_menu "Kolom hernoemen"
+    field = find(".mensa-sheet__menu input")
+    assert_equal "Kolom 4", field.value
+    field.fill_in with: "Notes"
+    field.send_keys :enter
+    assert_selector ".mensa-sheet th[data-col='3']", text: "Notes"
+
+    open_column_menu 3
+    within(".mensa-sheet__menu") do
+      assert_equal %w[Tekst Getal Datum], all("[role='menuitemradio']").map(&:text)
+      assert_selector "[role='menuitemradio'][aria-checked='true']", text: "Tekst"
+    end
+    choose_in_menu "Getal"
+    cell(0, 3).click
+    type "12", :enter
+    assert_selector ".mensa-sheet td.mensa-sheet__cell--number[data-row='0'][data-col='3']", text: "12"
+
+    click_button "Save"
+    column = result["columns"].last
+    assert_equal({"key" => "kolom_4", "label" => "Notes", "type" => "number", "extra" => true}, column)
+    assert_equal 12, result["rows"][0]["kolom_4"]
+  end
+
+  test "Escape in the rename field keeps the label" do
+    visit sheet_url(extra: 1)
+
+    open_column_menu 2
+    choose_in_menu "Insert column left"
+    assert_equal %w[Question Price Column\ 4 Due], column_labels
+    open_column_menu 2
+    choose_in_menu "Rename column"
+    find(".mensa-sheet__menu input").send_keys "Other", :escape
+
+    assert_no_selector ".mensa-sheet__menu"
+    assert_equal %w[Question Price Column\ 4 Due], column_labels
+  end
+
+  test "deleting an extra column with data asks first" do
+    visit sheet_url(extra: 1)
+
+    open_column_menu 2
+    choose_in_menu "Insert column right"
+    cell(0, 3).click
+    type "kept", :enter
+
+    open_column_menu 3
+    dismiss_confirm "This column has data. Delete it anyway?" do
+      choose_in_menu "Delete column"
+    end
+    assert_selector ".mensa-sheet th[data-col='3']", text: "Column 4"
+
+    open_column_menu 3
+    accept_confirm "This column has data. Delete it anyway?" do
+      choose_in_menu "Delete column"
+    end
+    assert_no_selector ".mensa-sheet th[data-col='3']"
+    assert_selected 0, 2
+  end
+
+  test "an empty extra column is deleted without asking" do
+    visit sheet_url(extra: 1)
+
+    open_column_menu 2
+    choose_in_menu "Insert column right"
+    open_column_menu 3
+    choose_in_menu "Delete column"
+
+    assert_no_selector ".mensa-sheet th[data-col='3']"
+  end
+
+  test "Shift+F10 opens the selected cell's column menu, a whole row's the row menu" do
+    visit sheet_url
+
+    cell(0, 0).click
+    type [:shift, :f10]
+    assert_selector ".mensa-sheet__menu[role='menu']"
+    assert_equal "Sort ascending", evaluate_script("document.activeElement.textContent")
+    type :down
+    assert_equal "Sort descending", evaluate_script("document.activeElement.textContent")
+    type :escape
+    assert_no_selector ".mensa-sheet__menu"
+    assert_equal "mensa-sheet__table", evaluate_script("document.activeElement.className")
+
+    find(".mensa-sheet th[data-row='1']").click
+    type [:shift, :f10]
+    assert_equal "Insert row above", evaluate_script("document.activeElement.textContent")
+    type :enter
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='6']"
+    assert_equal "", cell(1, 0).text
+    assert_equal "mensa-sheet__table", evaluate_script("document.activeElement.className")
+  end
+
+  test "a dragged column width is still there after reloading" do
+    visit sheet_url
+
+    width = header_width(0)
+    handle = find(".mensa-sheet th[data-col='0'] .mensa-sheet__resize")
+    page.driver.browser.action.click_and_hold(handle.native).move_by(50, 0).move_by(50, 0).release.perform
+    assert_in_delta width + 100, header_width(0), 2
+    widened = header_width(0)
+
+    visit sheet_url
+    assert_selector ".mensa-sheet th[data-col='0']"
+    assert_in_delta widened, header_width(0), 1
+  end
+
+  test "a column is no narrower than 3rem" do
+    visit sheet_url
+
+    handle = find(".mensa-sheet th[data-col='1'] .mensa-sheet__resize")
+    page.driver.browser.action.click_and_hold(handle.native).move_by(-400, 0).release.perform
+    assert_in_delta 48, header_width(1), 1
+  end
+
   private
+
+  def open_column_menu(col)
+    header = find(".mensa-sheet th[data-col='#{col}']")
+    header.hover
+    header.find(".mensa-sheet__menu-button").click
+    assert_selector ".mensa-sheet__menu[role='menu']"
+  end
+
+  def open_row_menu(row)
+    number = find(".mensa-sheet th[data-row='#{row}']")
+    number.hover
+    number.find(".mensa-sheet__menu-button").click
+    assert_selector ".mensa-sheet__menu[role='menu']"
+  end
+
+  def choose_in_menu(label)
+    within(".mensa-sheet__menu") { click_button label }
+  end
+
+  def column_labels
+    all(".mensa-sheet th[data-col]").map(&:text)
+  end
+
+  def header_width(col)
+    evaluate_script("document.querySelector(\".mensa-sheet th[data-col='#{col}']\").getBoundingClientRect().width")
+  end
 
   def cell(row, col)
     find(".mensa-sheet td[data-row='#{row}'][data-col='#{col}']")

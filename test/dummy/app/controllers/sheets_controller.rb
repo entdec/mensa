@@ -1,7 +1,8 @@
 # A form with a sheet of questions. Create reads the sheet back with
 # Mensa::Sheet.parse and shows what it read under the form again.
-# ?extra=1 allows extra columns, ?readonly=1 adds a readonly column and
-# ?rows=10000 fills the sheet with that many rows.
+# ?extra=1 allows extra columns, ?readonly=1 adds a readonly column,
+# ?sortable=0 turns off moving and sorting rows and ?rows=10000 fills the sheet
+# with that many rows.
 class SheetsController < ApplicationController
   EXTRA_TYPES = %i[text number date].freeze
 
@@ -41,6 +42,11 @@ class SheetsController < ApplicationController
     params[:extra].present?
   end
   helper_method :extra_columns?
+
+  def sortable?
+    params[:sortable] != "0"
+  end
+  helper_method :sortable?
 
   # The third row has no id: the sheet gives it one.
   def given_rows

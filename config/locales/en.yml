@@ -18,6 +18,11 @@ en:
       column_label: "Column %{n}"
       insert_above: Insert row above
       insert_below: Insert row below
+      row_menu: Row menu
+      column_menu: Column menu
+      move_up: Move row up
+      move_down: Move row down
+      drag_row: Drag to move
       delete_rows: Delete rows
       add_left: Insert column left
       add_right: Insert column right
