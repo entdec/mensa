@@ -5,6 +5,8 @@
 - Menus' items (columns, group by, views, save, a sheet's menu) are rounded and
   inset from the menu's edge, as the filter menu's; the views button's hover is
   rounded too.
+- The views menu and its submenu have the filter menu's spacing: inset by
+  0.5rem, items 0.5rem high padding.
 
 - `sheet(form, :attribute, columns: …, rows: …)`: a spreadsheet-like form
   field. Cells are edited by their type (text, long text, number, date,
