@@ -37,6 +37,14 @@ class SheetComponentTest < ViewComponent::TestCase
     assert_equal "list[sheet]", input[:name]
   end
 
+  test "a label names the grid, through the config" do
+    render_inline(component(label: "Questions"))
+    assert_equal "Questions", config["label"]
+
+    render_inline(component)
+    assert_nil config["label"]
+  end
+
   test "the input takes the given name" do
     render_inline(component)
     assert_equal "list[sheet]", input[:name]

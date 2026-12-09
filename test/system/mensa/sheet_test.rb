@@ -38,6 +38,31 @@ class SheetTest < ApplicationSystemTestCase
     assert_selected 1, 2
   end
 
+  test "double-clicking a cell opens its editor with its value" do
+    visit sheet_url
+
+    cell(1, 0).double_click
+
+    assert_equal "Is it in stock?", find(".mensa-sheet__editor").value
+    type " Yes?", :enter
+    assert_equal "Is it in stock? Yes?", cell(1, 0).text
+  end
+
+  test "Tab at the last column goes on to the next row, Shift+Tab back" do
+    visit sheet_url
+
+    cell(0, 2).click
+    type :tab
+    assert_selected 1, 0
+    type [:shift, :tab]
+    assert_selected 0, 2
+
+    cell(2, 2).click
+    type "1/2/2027", :tab
+    assert_no_selector ".mensa-sheet__editor"
+    assert_selected 3, 0
+  end
+
   test "Escape cancels" do
     visit sheet_url
 
@@ -127,6 +152,23 @@ class SheetTest < ApplicationSystemTestCase
     assert_equal "Still typing", result["rows"][0]["question"]
   end
 
+  test "a sheet taken off the page while editing keeps the typed value in its input" do
+    visit sheet_url
+
+    cell(0, 0).click
+    type "Typed before leaving"
+    execute_script("window.removedSheet = document.querySelector('mensa-sheet'); window.removedSheet.remove()")
+
+    # Stimulus disconnects the controller a moment later
+    question = nil
+    10.times do
+      question = evaluate_script("JSON.parse(window.removedSheet.querySelector('input[type=hidden]').value).rows[0].question")
+      break if question == "Typed before leaving"
+      sleep 0.5
+    end
+    assert_equal "Typed before leaving", question
+  end
+
   test "a word in the number column is marked invalid and still submitted" do
     visit sheet_url
 
@@ -143,9 +185,12 @@ class SheetTest < ApplicationSystemTestCase
 
     assert_equal "Question 1", cell(0, 0).text
     assert_operator all(".mensa-sheet tr").size, :<, 200
+    cell(0, 0).click
+    assert_equal cell(0, 0)[:id], find(".mensa-sheet [role='grid']")["aria-activedescendant"]
 
     execute_script("const s = document.querySelector('.mensa-sheet__scroller'); s.scrollTop = s.scrollHeight")
     assert_selector ".mensa-sheet td", text: "Question 10000"
+    assert_selector ".mensa-sheet [role='grid']:not([aria-activedescendant])"
     assert_operator all(".mensa-sheet tr").size, :<, 200
   end
 

@@ -8,7 +8,7 @@ module Mensa
       attr_reader :name, :height
 
       def initialize(columns:, form: nil, attribute: nil, name: nil, rows: [], extra_columns: false,
-        extra_types: [:text], sortable: true, errors: {}, height: nil)
+        extra_types: [:text], sortable: true, errors: {}, height: nil, label: nil)
         raise ArgumentError, "sheet needs a form and an attribute, or name:" if name.blank? && (form.nil? || attribute.blank?)
 
         @columns = Mensa::Sheet.columns(columns)
@@ -18,6 +18,7 @@ module Mensa
         @sortable = sortable
         @errors = errors
         @height = height
+        @label = label
         @name = name || "#{form.object_name}[#{attribute}]"
       end
 
@@ -29,6 +30,7 @@ module Mensa
           extraTypes: @extra_types.map(&:to_s),
           sortable: @sortable ? true : false,
           errors: @errors,
+          label: @label,
           locale: I18n.locale.to_s,
           storageKey: "mensa:sheet:#{name}",
           i18n: I18n.t("mensa.sheet")

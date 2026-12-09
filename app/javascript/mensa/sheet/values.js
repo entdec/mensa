@@ -20,16 +20,35 @@ function language (locale) {
   return SEPARATORS[code] ? code : "en"
 }
 
+// Formatters are costly to make: one per language and options, kept.
+const FORMATTERS = new Map()
+
+function formatter (kind, lang, options) {
+  const key = `${kind}:${lang}:${JSON.stringify(options)}`
+  if (!FORMATTERS.has(key)) FORMATTERS.set(key, new Intl[kind](lang, options))
+  return FORMATTERS.get(key)
+}
+
 function escapeRegExp (text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
+const NUMBER_PATTERNS = {}
+
+// A space (also a non-breaking one) works as a thousands separator, between groups of 3 only.
+function numberPattern (lang) {
+  if (!NUMBER_PATTERNS[lang]) {
+    const d = escapeRegExp(SEPARATORS[lang].decimal)
+    const g = escapeRegExp(SEPARATORS[lang].group)
+    NUMBER_PATTERNS[lang] = new RegExp(`^[+-]?(?:\\d{1,3}(?:(?:${g}|[ \\u00a0\\u202f])\\d{3})+|\\d+)?(?:${d}\\d+)?$`)
+  }
+  return NUMBER_PATTERNS[lang]
+}
+
 function parseNumber (text, locale) {
-  const { decimal, group } = SEPARATORS[language(locale)]
-  const d = escapeRegExp(decimal)
-  const g = escapeRegExp(group)
-  // A space (also a non-breaking one) works as a thousands separator, between groups of 3 only.
-  const pattern = new RegExp(`^[+-]?(?:\\d{1,3}(?:(?:${g}|[ \\u00a0\\u202f])\\d{3})+|\\d+)?(?:${d}\\d+)?$`)
+  const lang = language(locale)
+  const { decimal, group } = SEPARATORS[lang]
+  const pattern = numberPattern(lang)
   if (!/\d/.test(text) || !pattern.test(text)) return null
 
   const number = Number(text.split(group).join("").replace(/[ \u00a0\u202f]/g, "").replace(decimal, "."))
@@ -96,13 +115,13 @@ export function formatValue (type, value, locale, column = null) {
   switch (type) {
     case "number":
       return typeof value === "number"
-        ? new Intl.NumberFormat(lang, { maximumFractionDigits: 20 }).format(value)
+        ? formatter("NumberFormat", lang, { maximumFractionDigits: 20 }).format(value)
         : String(value)
     case "date": {
       const match = typeof value === "string" && value.match(/^(\d{4})-(\d{2})-(\d{2})$/)
       if (!match) return String(value)
       const date = new Date(Date.UTC(+match[1], +match[2] - 1, +match[3]))
-      return new Intl.DateTimeFormat(lang, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(date)
+      return formatter("DateTimeFormat", lang, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(date)
     }
     case "boolean":
       return typeof value === "boolean" ? BOOLEANS[lang][value] : String(value)

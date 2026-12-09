@@ -34,6 +34,7 @@ export default class SheetComponentController extends ApplicationController {
         this.element.querySelectorAll(":scope > .mensa-sheet__scroller").forEach((element) => element.remove());
         this.renderer = new SheetRenderer(this.element, this.model, {
             i18n: this.i18n,
+            label: this.config.label,
             selection: () => this.selection,
             range: () => this.range(),
         });
@@ -55,11 +56,11 @@ export default class SheetComponentController extends ApplicationController {
     }
 
     disconnect() {
+        this.commit();
+        this.closeEditor();
         if (this.writeTimer) this.writeInput();
         this.listeners?.forEach(([target, name, listener, capture]) => target.removeEventListener(name, listener, capture));
         this.unsubscribe?.();
-        this.editing?.input.remove();
-        this.editing = null;
         this.renderer?.disconnect();
     }
 
@@ -67,7 +68,6 @@ export default class SheetComponentController extends ApplicationController {
 
     render() {
         this.renderer.render();
-        this.renderer.renderSelection();
     }
 
     changed() {
@@ -125,12 +125,25 @@ export default class SheetComponentController extends ApplicationController {
         };
         this.selection = { anchor: extend ? this.selection.anchor : focus, focus };
         this.renderer.scrollIntoView(focus.row, focus.col);
-        this.renderer.renderSelection();
     }
 
     move(rows, cols) {
         const { focus } = this.selection;
         this.select(focus.row + rows, focus.col + cols);
+    }
+
+    // The cell Tab (back with Shift) goes to: on to the next row's first
+    // column after the last, back to the previous row's last before the
+    // first. Null at the sheet's first or last cell.
+    tabTarget(back) {
+        const { row, col } = this.selection.focus;
+        const last = this.columnCount - 1;
+        if (back) {
+            if (col > 0) return { row, col: col - 1 };
+            return row > 0 ? { row: row - 1, col: last } : null;
+        }
+        if (col < last) return { row, col: col + 1 };
+        return row < this.rowCount - 1 ? { row: row + 1, col: 0 } : null;
     }
 
     focusGrid() {
@@ -185,10 +198,10 @@ export default class SheetComponentController extends ApplicationController {
         const { focus } = this.selection;
 
         if (event.key === "Tab") {
-            // At the sheet's edge Tab leaves it
-            const col = focus.col + (event.shiftKey ? -1 : 1);
-            if (col < 0 || col >= this.columnCount) return false;
-            this.select(focus.row, col);
+            // At the sheet's first and last cell Tab leaves it
+            const next = this.tabTarget(event.shiftKey);
+            if (!next) return false;
+            this.select(next.row, next.col);
             return true;
         }
         if (event.shiftKey) return false;
@@ -284,11 +297,13 @@ export default class SheetComponentController extends ApplicationController {
                 this.commit();
                 this.focusGrid();
                 return this.move(1, 0);
-            case "Tab":
+            case "Tab": {
                 event.preventDefault();
                 this.commit();
                 this.focusGrid();
-                return this.move(0, event.shiftKey ? -1 : 1);
+                const next = this.tabTarget(event.shiftKey);
+                return next && this.select(next.row, next.col);
+            }
             case "Escape":
                 event.preventDefault();
                 this.cancel();

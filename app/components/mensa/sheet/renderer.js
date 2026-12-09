@@ -19,6 +19,10 @@ export class SheetRenderer {
         this.options = options;
         this.i18n = options.i18n || {};
         this.id = options.id || `mensa-sheet-${Math.random().toString(36).slice(2, 10)}`;
+        // Bumped on every change of the model: the drawn rows are kept while
+        // it and the rows in view stay the same.
+        this.version = 0;
+        this.unsubscribe = model.onChange(() => this.version++);
         this.build();
     }
 
@@ -58,8 +62,14 @@ export class SheetRenderer {
         });
     }
 
-    // Draws the header and the rows in view again. Cheap enough to call after
-    // every change: it only draws what's in view.
+    // Draws what changed since the last render: the rows in view again when
+    // the model or the window moved, else only the selection's marks (a
+    // drawn cell stays the same element, so a double click lands on it).
+    // invalidate() forces a full redraw (an editor registered later).
+    invalidate() {
+        this.version++;
+    }
+
     render() {
         const columns = this.model.columns;
         this.table.setAttribute("aria-rowcount", this.rowCount + 1);
@@ -73,11 +83,16 @@ export class SheetRenderer {
         }
 
         const { first, last } = this.visibleRows();
+        const drawn = `${this.version}:${first}:${last}:${this.rowHeight}`;
+        if (drawn === this.drawn) return this.renderSelection();
+        this.drawn = drawn;
+
         const rowHeight = this.rowHeight || 0;
         const rows = [this.spacer(first * rowHeight)];
         for (let row = first; row <= last; row++) rows.push(this.renderRow(row, columns));
         rows.push(this.spacer((this.rowCount - 1 - last) * rowHeight));
         this.tbody.replaceChildren(...rows);
+        this.renderSelection();
 
         if (!this.rowHeight) {
             // The row height is fixed by CSS: read once, then draw again with
@@ -182,7 +197,8 @@ export class SheetRenderer {
     renderSelection() {
         this.tbody.querySelectorAll("td[data-col]").forEach((td) => this.markSelection(td, +td.dataset.row, +td.dataset.col));
         const focus = this.options.selection?.()?.focus;
-        if (focus) this.table.setAttribute("aria-activedescendant", this.cellId(focus.row, focus.col));
+        if (focus && this.cellAt(focus.row, focus.col)) this.table.setAttribute("aria-activedescendant", this.cellId(focus.row, focus.col));
+        else this.table.removeAttribute("aria-activedescendant");
     }
 
     markSelection(td, row, col) {
@@ -253,6 +269,7 @@ export class SheetRenderer {
     disconnect() {
         if (this.frame) cancelAnimationFrame(this.frame);
         this.resizeObserver.disconnect();
+        this.unsubscribe();
         this.scroller.remove();
     }
 }
