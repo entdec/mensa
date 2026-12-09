@@ -45,6 +45,26 @@ class SheetComponentTest < ViewComponent::TestCase
     assert_nil config["label"]
   end
 
+  test "without a label the grid is named after the attribute" do
+    builder = ActionView::Helpers::FormBuilder.new(:list, nil, vc_test_controller.view_context, {})
+    render_inline(Mensa::Sheet::Component.new(form: builder, attribute: :price_list, columns: COLUMNS))
+    assert_equal "Price list", config["label"]
+
+    render_inline(Mensa::Sheet::Component.new(form: builder, attribute: :price_list, columns: COLUMNS, label: "Prices"))
+    assert_equal "Prices", config["label"]
+  end
+
+  test "rows may be nil" do
+    render_inline(Mensa::Sheet::Component.new(columns: COLUMNS, name: "x", rows: nil))
+    assert_equal [], config["rows"]
+  end
+
+  test "an extra column can't be a choice" do
+    error = assert_raises(ArgumentError) { component(extra_columns: true, extra_types: [:text, :choice]) }
+    assert_match(/choice/, error.message)
+    assert_nothing_raised { component(extra_columns: true, extra_types: [:text, :long_text, :number, :date, :boolean, :stars]) }
+  end
+
   test "the input takes the given name" do
     render_inline(component)
     assert_equal "list[sheet]", input[:name]

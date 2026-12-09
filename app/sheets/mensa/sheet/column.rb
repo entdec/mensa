@@ -30,7 +30,7 @@ module Mensa
       private
 
       # Options are kept as [value, label] pairs, given as pairs, a hash of
-      # value to label, or hashes with value and label.
+      # value to label, hashes with value and label, or values (their own label).
       def normalize_options(options)
         return if options.nil?
         raise ArgumentError, "options must be pairs, a hash or hashes" unless options.respond_to?(:map)
@@ -45,7 +45,7 @@ module Mensa
             raise ArgumentError, "an option has a value and a label" unless option.key?(:value) && option.key?(:label)
             [option[:value], option[:label]]
           else
-            raise ArgumentError, "an option is a pair or a hash, not #{option.inspect}"
+            [option, option.to_s]
           end
         end
       end

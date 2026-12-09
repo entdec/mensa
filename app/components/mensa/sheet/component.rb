@@ -10,15 +10,17 @@ module Mensa
       def initialize(columns:, form: nil, attribute: nil, name: nil, rows: [], extra_columns: false,
         extra_types: [:text], sortable: true, errors: {}, height: nil, label: nil)
         raise ArgumentError, "sheet needs a form and an attribute, or name:" if name.blank? && (form.nil? || attribute.blank?)
+        # An extra choice column would have no options
+        raise ArgumentError, "an extra column can't be a choice" if extra_types.map(&:to_sym).include?(:choice)
 
         @columns = Mensa::Sheet.columns(columns)
-        @rows = rows
+        @rows = Array(rows)
         @extra_columns = extra_columns
         @extra_types = extra_types
         @sortable = sortable
         @errors = errors
         @height = height
-        @label = label
+        @label = label || default_label(form, attribute)
         @name = name || "#{form.object_name}[#{attribute}]"
       end
 
@@ -46,6 +48,13 @@ module Mensa
       end
 
       private
+
+      def default_label(form, attribute)
+        return if form.nil? || attribute.blank?
+
+        model = form.object.class
+        model.respond_to?(:human_attribute_name) ? model.human_attribute_name(attribute) : attribute.to_s.humanize
+      end
 
       def column_hashes
         @column_hashes ||= @columns.map(&:to_h)

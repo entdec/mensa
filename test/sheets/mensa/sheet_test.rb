@@ -127,9 +127,68 @@ module Mensa
     end
 
     test "options of another shape raise" do
-      [[1], [["a"]], [{value: "a"}], "a"].each do |options|
+      [[["a"]], [{value: "a"}], "a"].each do |options|
         assert_raises(ArgumentError) { Sheet::Column.new(key: "k", type: :choice, options: options) }
       end
+    end
+
+    test "a plain option is its own value and label" do
+      assert_equal [{"value" => "General", "label" => "General"}, {"value" => 2, "label" => "2"}],
+        Sheet::Column.new(key: "k", type: :choice, options: ["General", 2]).to_h["options"]
+    end
+
+    test "parse takes columns as hashes too" do
+      data = Sheet.parse(json, columns: [
+        {key: "question", type: :text}, {key: "price", type: :number}, {key: "kind", type: :choice}
+      ])
+      assert_equal %w[question price kind], data.columns.map(&:key)
+      assert_equal "Question", data.columns.first.label
+    end
+
+    test "an extra column's key is lower case letters, digits and underscores" do
+      ["Notes", "_notes", "no tes", "notes!", "é"].each do |key|
+        extra = json(columns: base_columns + [{"key" => key, "type" => "text"}])
+        assert_raises(Sheet::Invalid, key) { Sheet.parse(extra, columns: columns, extra_columns: true) }
+      end
+      %w[notes kolom_4 2nd_column].each do |key|
+        extra = json(columns: base_columns + [{"key" => key, "type" => "text"}])
+        assert_equal key, Sheet.parse(extra, columns: columns, extra_columns: true).columns.last.key
+      end
+    end
+
+    test "a declared extra column is kept, renamed and retyped within extra_types" do
+      declared = columns + Sheet.columns([{key: "notes", label: "Notes", type: :text, extra: true}])
+
+      kept = Sheet.parse(with_extra("text"), columns: declared, extra_columns: true)
+      assert_equal "Notes", kept.columns.last.label
+      assert kept.columns.last.extra
+
+      renamed = json(columns: base_columns + [{"key" => "notes", "label" => "Remarks", "type" => "number", "extra" => true}])
+      data = Sheet.parse(renamed, columns: declared, extra_columns: true, extra_types: %i[text number])
+      assert_equal "Remarks", data.columns.last.label
+      assert_equal :number, data.columns.last.type
+      assert data.columns.last.extra
+    end
+
+    test "a declared extra column may be deleted" do
+      declared = columns + Sheet.columns([{key: "notes", label: "Notes", type: :text, extra: true}])
+      data = Sheet.parse(json, columns: declared, extra_columns: true)
+      assert_equal %w[question price kind], data.columns.map(&:key)
+    end
+
+    test "a declared extra column still needs extra_columns and a type of extra_types" do
+      declared = columns + Sheet.columns([{key: "notes", label: "Notes", type: :text, extra: true}])
+      assert_raises(Sheet::Invalid) { Sheet.parse(with_extra("text"), columns: declared) }
+      assert_raises(Sheet::Invalid) { Sheet.parse(with_extra("number"), columns: declared, extra_columns: true) }
+    end
+
+    test "the columns parse returned, given back, read the same JSON again" do
+      first = Sheet.parse(with_extra("text").merge("rows" => [{"id" => "r1", "notes" => "hi"}]),
+        columns: columns, extra_columns: true)
+      again = Sheet.parse(with_extra("text").merge("rows" => [{"id" => "r1", "notes" => "hi"}]),
+        columns: Sheet.columns(first.columns.map(&:to_h)), extra_columns: true)
+      assert_equal %w[question price kind notes], again.columns.map(&:key)
+      assert_equal "hi", again.rows.first["notes"]
     end
 
     test "a duplicate column key is invalid" do
