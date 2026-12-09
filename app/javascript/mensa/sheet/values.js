@@ -1,0 +1,159 @@
+// The sheet's values: text as typed or pasted in, the values of the JSON, and
+// tab-separated text as Excel copies it. No DOM, so it can be tested in Node.
+
+const SEPARATORS = {
+  nl: { decimal: ",", group: "." },
+  en: { decimal: ".", group: "," }
+}
+
+const BOOLEANS = {
+  nl: { true: "ja", false: "nee" },
+  en: { true: "yes", false: "no" }
+}
+
+const TRUE_WORDS = ["1", "true", "yes", "y", "ja", "j", "waar", "x"]
+const FALSE_WORDS = ["0", "false", "no", "n", "nee", "onwaar"]
+
+function language (locale) {
+  const code = String(locale || "en").toLowerCase().split(/[-_]/)[0]
+  return SEPARATORS[code] ? code : "en"
+}
+
+function escapeRegExp (text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+function parseNumber (text, locale) {
+  const { decimal, group } = SEPARATORS[language(locale)]
+  const d = escapeRegExp(decimal)
+  const g = escapeRegExp(group)
+  const compact = text.replace(/\s/g, "")
+  const pattern = new RegExp(`^[+-]?(?:\\d{1,3}(?:${g}\\d{3})+|\\d+)?(?:${d}\\d+)?$`)
+  if (!/\d/.test(compact) || !pattern.test(compact)) return null
+
+  const number = Number(compact.split(group).join("").replace(decimal, "."))
+  return Number.isFinite(number) ? number : null
+}
+
+function isoDate (year, month, day) {
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
+
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+}
+
+function parseDate (text, locale) {
+  let match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  if (match) return isoDate(+match[1], +match[2], +match[3])
+
+  match = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/)
+  if (!match) return null
+
+  return language(locale) === "nl"
+    ? isoDate(+match[3], +match[2], +match[1])
+    : isoDate(+match[3], +match[1], +match[2])
+}
+
+function parseBoolean (text) {
+  const word = text.toLowerCase()
+  if (TRUE_WORDS.includes(word)) return true
+  if (FALSE_WORDS.includes(word)) return false
+  return null
+}
+
+function parseChoice (text, column) {
+  const word = text.toLowerCase()
+  const options = (column && column.options) || []
+  const option = options.find((o) => String(o.label).toLowerCase() === word) ||
+    options.find((o) => String(o.value).toLowerCase() === word)
+  return option ? option.value : null
+}
+
+// Returns {value, valid}. Text that doesn't fit its type is kept as typed, not valid.
+export function parseValue (type, text, locale, column = null) {
+  const raw = text == null ? "" : String(text)
+  const trimmed = raw.trim()
+  if (trimmed === "") return { value: null, valid: true }
+
+  let value = null
+  switch (type) {
+    case "number": value = parseNumber(trimmed, locale); break
+    case "date": value = parseDate(trimmed, locale); break
+    case "boolean": value = parseBoolean(trimmed); break
+    case "choice": value = parseChoice(trimmed, column); break
+    default: return { value: raw, valid: true }
+  }
+
+  return value === null ? { value: raw, valid: false } : { value, valid: true }
+}
+
+// The text a cell shows for a value; a value that was kept as typed is shown as it is.
+export function formatValue (type, value, locale, column = null) {
+  if (value == null || value === "") return ""
+
+  const lang = language(locale)
+  switch (type) {
+    case "number":
+      return typeof value === "number"
+        ? new Intl.NumberFormat(lang, { maximumFractionDigits: 20 }).format(value)
+        : String(value)
+    case "date": {
+      const match = typeof value === "string" && value.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+      if (!match) return String(value)
+      const date = new Date(Date.UTC(+match[1], +match[2] - 1, +match[3]))
+      return new Intl.DateTimeFormat(lang, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(date)
+    }
+    case "boolean":
+      return typeof value === "boolean" ? BOOLEANS[lang][value] : String(value)
+    case "choice": {
+      const option = ((column && column.options) || []).find((o) => o.value === value)
+      return option ? option.label : String(value)
+    }
+    default:
+      return String(value)
+  }
+}
+
+// Tab-separated text as Excel writes it: cells with a tab, newline or quote are quoted, quotes doubled.
+export function parseTSV (text) {
+  const rows = []
+  let row = []
+  let cell = ""
+  let quoted = false
+  let atCellStart = true
+  let pending = false
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    pending = true
+
+    if (quoted) {
+      if (char === '"' && text[i + 1] === '"') { cell += '"'; i++ } else if (char === '"') quoted = false
+      else cell += char
+    } else if (char === '"' && atCellStart) {
+      quoted = true
+      atCellStart = false
+    } else if (char === "\t") {
+      row.push(cell); cell = ""; atCellStart = true
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[i + 1] === "\n") i++
+      row.push(cell); rows.push(row)
+      row = []; cell = ""; atCellStart = true; pending = false
+    } else {
+      cell += char
+      atCellStart = false
+    }
+  }
+
+  if (pending) { row.push(cell); rows.push(row) }
+  return rows
+}
+
+export function toTSV (grid) {
+  return grid
+    .map((row) => row.map((cell) => {
+      const text = cell == null ? "" : String(cell)
+      return /[\t\r\n"]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+    }).join("\t"))
+    .join("\n")
+}
