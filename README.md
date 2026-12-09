@@ -595,8 +595,8 @@ comes back by rendering the form again.
           {key: "question", label: "Question", type: :text, required: true},
           {key: "price", label: "Price", type: :number},
           {key: "category", label: "Category", type: :choice, options: ["General", "Payments"]}
-        ],
-        rows: @list.rows,                      # [{"id" => "1", "question" => "…"}, …]
+        ] + @list.sheet_extras,                # the extra columns saved before, see below
+        rows: @list.rows,                      # [{"id" => "1", "question" => "…", "price" => 12.5}, …]
         extra_columns: true,                   # the user may add columns
         extra_types: [:text, :number, :date],  # of these types
         errors: @list.sheet_errors,            # {"row id" => {"column key" => "message"}}
@@ -612,20 +612,24 @@ the form submits. The options:
   `required:` (an empty cell in a filled row is marked), `readonly:` (shown,
   not edited) and `options:` for a `choice` (values, or `[value, label]`
   pairs).
-- `rows:` hashes with an `id` and a value per column key.
+- `rows:` hashes with an `id` and a value per column key, as typed values:
+  numbers, ISO dates (`"2026-12-31"`), booleans, a choice's value; not text
+  as a locale writes it.
 - `extra_columns:` (default false) lets the user add, rename, retype and
   delete columns of their own; `extra_types:` (default `[:text]`) are the
   types they may choose. Known columns can be moved, never deleted, renamed or
-  retyped.
+  retyped. A column given with `extra: true` is an extra column: give back the
+  extra columns `parse` returned (or you stored) with the rows, or they and
+  their values are gone on the next save.
 - `sortable:` (default true) lets rows be dragged and sorted by a column.
-- `errors:` as below, `label:` the grid's accessible name and `height:` a CSS
-  length for the sheet's height.
+- `errors:` as below, `label:` the grid's accessible name (by default the
+  attribute's name) and `height:` a CSS length for the sheet's height.
 
 Types are `text`, `long_text` (its first line is shown, edited in a larger
 field; Enter is a new line, Cmd/Ctrl+Enter saves), `number` (a decimal comma
-or point), `date` (written as the locale does, submitted as an ISO date),
-`choice`, `boolean` (a check; Space toggles) and the name of an editor you
-register. A value that doesn't fit its type is kept as the string typed and
+or point), `date` (written as the locale does: day first in `nl`, month first
+in other locales; submitted as an ISO date), `choice`, `boolean` (a check;
+Space toggles) and the name of an editor you register. A value that doesn't fit its type is kept as the string typed and
 marked, never dropped. Formulas aren't supported: a cell starting with `=` is
 text.
 
@@ -643,16 +647,28 @@ The hidden input holds, after every change, the whole sheet:
 }
 ```
 
-Read it back with `Mensa::Sheet.parse`, which checks the shape, that the known
-columns are all there by key and type (their label is the declared one), and
-that extra columns are allowed and of an allowed type; it returns `columns`
-and `rows` (hashes), or raises `Mensa::Sheet::Invalid`:
+Read it back with `Mensa::Sheet.parse`, which checks the shape and the
+columns only: that the known columns are all there by key and type (their
+label is the declared one), and that extra columns are allowed, of an allowed
+type and keyed with lower case letters, digits and underscores. It returns
+`columns` and `rows` (hashes), or raises `Mensa::Sheet::Invalid`. The values
+aren't checked: whether they fit their type, a readonly column left as it was
+and a required cell filled in are the app's to validate.
 
 ```ruby
 data = Mensa::Sheet.parse(params.dig(:list, :sheet),
-  columns: Mensa::Sheet.columns(columns), extra_columns: true, extra_types: [:text, :number, :date])
+  columns: QUESTION_COLUMNS, extra_columns: true, extra_types: [:text, :number, :date])
 data.rows # [{"id" => "r_8f2k1", "question" => "…"}, …]
+
+# Stored, to render the sheet again with its extra columns
+@list.update(sheet_extras: data.columns.select(&:extra).map(&:to_h), rows: data.rows)
 ```
+
+Render the sheet again with the columns and rows `parse` returned (or you
+stored), so extra columns stay: `columns:` and `parse(columns:)` take the
+known columns and the extra ones (`extra: true`), as hashes or as the
+columns `parse` returned. A declared extra column may be renamed, retyped
+(within `extra_types`) or deleted like any other.
 
 - Rows' ids come back as strings, whatever they were given as; a row given
   without one gets one in the browser. Empty trailing rows are left out.
@@ -686,8 +702,8 @@ widths are dragged at their edge and kept in the browser.
 The app's `errors:` are `{"<row id>" => {"<column key>" => "message",
 "_row" => "message"}}`. A cell's error marks the cell, shows its message on
 hover and is in its accessible description; a `_row` error marks the row's
-number. An error stays until its cell (for `_row`, any cell of the row) is
-edited. Errors never block submitting, nor do the sheet's own marks (a value
+number. An error stays until its cell's value (for `_row`, any of the row's
+values) changes. Errors never block submitting, nor do the sheet's own marks (a value
 that doesn't fit, a required cell left empty).
 
 ### Editors of your own

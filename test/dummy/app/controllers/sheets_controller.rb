@@ -6,7 +6,9 @@
 # (image),
 # A "fout" question and a negative price come back with errors.
 # ?sortable=0 turns off moving and sorting rows and ?rows=10000 fills the sheet
-# with that many rows.
+# with that many rows, ?one_column=1 leaves only the question column.
+# Saved, the sheet is shown again with the columns and rows parse returned, so
+# extra columns stay.
 class SheetsController < ApplicationController
   EXTRA_TYPES = %i[text number date].freeze
 
@@ -17,6 +19,7 @@ class SheetsController < ApplicationController
   def create
     data = Mensa::Sheet.parse(params.dig(:list, :sheet), columns: Mensa::Sheet.columns(columns),
       extra_columns: extra_columns?, extra_types: EXTRA_TYPES)
+    @columns = data.columns
     @rows = data.rows
     @errors = errors_for(data.rows)
     @result = JSON.pretty_generate(
@@ -45,6 +48,8 @@ class SheetsController < ApplicationController
   end
 
   def columns
+    return [{key: "question", label: "Question", type: :text, required: true}] if params[:one_column].present?
+
     columns = [
       {key: "question", label: "Question", type: :text, required: true},
       {key: "price", label: "Price", type: :number},

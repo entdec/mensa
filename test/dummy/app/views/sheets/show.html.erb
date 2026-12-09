@@ -1,5 +1,5 @@
-<%= form_with scope: :list, url: sheet_path(request.query_parameters.slice("extra", "readonly", "rows", "sortable", "types")), id: "sheet-form", data: {turbo: false}, class: "flex flex-col gap-4" do |f| %>
-  <%= sheet f, :sheet, columns: columns, rows: @rows, extra_columns: extra_columns?, extra_types: SheetsController::EXTRA_TYPES, sortable: sortable?, errors: @errors || {}, label: "Questions" %>
+<%= form_with scope: :list, url: sheet_path(request.query_parameters.slice("extra", "one_column", "readonly", "rows", "sortable", "types")), id: "sheet-form", data: {turbo: false}, class: "flex flex-col gap-4" do |f| %>
+  <%= sheet f, :sheet, columns: @columns || columns, rows: @rows, extra_columns: extra_columns?, extra_types: SheetsController::EXTRA_TYPES, sortable: sortable?, errors: @errors || {}, label: "Questions" %>
 
   <div>
     <%= f.submit "Save", class: "rounded-md px-3.5 py-2.5 bg-blue-600 text-white" %>

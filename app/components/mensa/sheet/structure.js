@@ -51,14 +51,16 @@ export class SheetStructure {
         return !!element.closest?.(".mensa-sheet__menu-button, .mensa-sheet__drag-handle, .mensa-sheet__resize");
     }
 
+    // Whole rows selected by row (their numbers, or their menu): in a sheet
+    // of one column a selected cell is a whole row too, but not one of these.
     wholeRows({ left, right }) {
-        return left === 0 && right === this.sheet.columnCount - 1;
+        return !!this.sheet.selection.row && left === 0 && right === this.sheet.columnCount - 1;
     }
 
     // --- Menus ---
 
-    // Shift+F10 or the context menu key: the row menu when whole rows are
-    // selected, else the selected cell's column's.
+    // Shift+F10 or the context menu key: the row menu when rows are selected
+    // (by row), else the selected cell's column's.
     menuKey(event) {
         const contextKey = event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
         if (!contextKey || event.ctrlKey || event.metaKey || event.altKey) return false;
@@ -232,7 +234,7 @@ export class SheetStructure {
     }
 
     selectRows(top, bottom) {
-        this.sheet.selectRange({ row: bottom, col: this.sheet.columnCount - 1 }, { row: top, col: 0 });
+        this.sheet.selectRange({ row: bottom, col: this.sheet.columnCount - 1 }, { row: top, col: 0 }, { row: true });
     }
 
     sortBy(key, direction) {
@@ -293,7 +295,8 @@ export class SheetStructure {
         else this.startRowDrag(+handle.closest("th").dataset.row);
     }
 
-    // Follows the pointer until it's let go (or the drag cancelled).
+    // Follows the pointer until it's let go, or the drag is cancelled (by
+    // the browser, or Escape): end gets null then.
     pointerDrag(move, end) {
         const onMove = (event) => move(event);
         const onUp = (event) => {
@@ -304,26 +307,41 @@ export class SheetStructure {
             this.endPointerDrag();
             end(null);
         };
+        const onKey = (event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+        };
         document.addEventListener("pointermove", onMove);
         document.addEventListener("pointerup", onUp);
         document.addEventListener("pointercancel", onCancel);
+        document.addEventListener("keydown", onKey, true);
         this.endPointerDrag = () => {
             document.removeEventListener("pointermove", onMove);
             document.removeEventListener("pointerup", onUp);
             document.removeEventListener("pointercancel", onCancel);
+            document.removeEventListener("keydown", onKey, true);
             this.endPointerDrag = null;
         };
     }
 
+    // Whether the pointer is over the sheet's grid (its scroller).
+    overGrid({ clientX, clientY }) {
+        const box = this.renderer.scroller.getBoundingClientRect();
+        return clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
+    }
+
     // A selected block of whole rows moves together; another row alone.
+    // Let go outside the grid, nothing moves.
     startRowDrag(row) {
         const { top, bottom } = this.menuRows(row);
         const ids = this.model.rows.slice(top, bottom + 1).map((data) => data.id);
         this.pointerDrag(
-            (event) => this.renderer.showDropLine(this.renderer.dropIndex(event.clientY)),
+            (event) => this.renderer.showDropLine(this.overGrid(event) ? this.renderer.dropIndex(event.clientY) : null),
             (event) => {
                 this.renderer.showDropLine(null);
-                if (!event) return;
+                if (!event || !this.overGrid(event)) return;
                 // Dropped before the row at index: moved rows above it don't count
                 const index = this.renderer.dropIndex(event.clientY);
                 const above = ids.filter((id) => this.model.rowIndex(id) < index).length;

@@ -13,7 +13,9 @@ import { SheetEditors, parseForEditors, valueText } from "mensa/components/sheet
 // rows, the empty row below the last being rows.length, and its columns);
 // range() is the rectangle between them. Copy, cut and paste work on it, as
 // do Delete and the undo keys. A selected column (column: true) runs from
-// the first row to the last, whatever rows its anchor and focus are on.
+// the first row to the last, whatever rows its anchor and focus are on; a
+// selection made by row (row: true) is one of whole rows for the row menu,
+// also in a sheet of one column.
 //
 // Rows and columns as a whole (their menus, dragging rows, column widths)
 // are the structure's (mensa/components/sheet/structure), how cells are
@@ -195,17 +197,17 @@ export default class SheetComponentController extends ApplicationController {
     }
 
     // Selects a cell (clamped to the sheet); with extend, the anchor stays and
-    // the range grows to it.
+    // the range grows to it (rows selected staying rows).
     select(row, col, { extend = false } = {}) {
         const focus = this.clamp({ row, col });
-        this.selection = { anchor: extend ? this.selection.anchor : focus, focus };
+        this.selection = { anchor: extend ? this.selection.anchor : focus, focus, row: extend && !!this.selection.row };
         this.renderer.scrollIntoView(focus.row, focus.col);
     }
 
     // Selects from anchor to focus as given (a column, a row, what was pasted),
     // both clamped, with the focus in view.
-    selectRange(anchor, focus, { column = false } = {}) {
-        this.selection = { anchor: this.clamp(anchor), focus: this.clamp(focus), column };
+    selectRange(anchor, focus, { column = false, row = false } = {}) {
+        this.selection = { anchor: this.clamp(anchor), focus: this.clamp(focus), column, row };
         this.renderer.scrollIntoView(this.selection.focus.row, this.selection.focus.col);
     }
 
@@ -309,7 +311,11 @@ export default class SheetComponentController extends ApplicationController {
                 );
             }
             case "row":
-                return this.selectRange({ row: extend ? anchor.row : target.row, col: this.columnCount - 1 }, { row: target.row, col: 0 });
+                return this.selectRange(
+                    { row: extend ? anchor.row : target.row, col: this.columnCount - 1 },
+                    { row: target.row, col: 0 },
+                    { row: true },
+                );
         }
     }
 
@@ -388,8 +394,8 @@ export default class SheetComponentController extends ApplicationController {
     undoOrRedo(action) {
         if (action === "undo" ? !this.model.canUndo : !this.model.canRedo) return true;
         this.model[action]();
-        const { anchor, focus, column } = this.selection;
-        this.selectRange(anchor, focus, { column });
+        const { anchor, focus, column, row } = this.selection;
+        this.selectRange(anchor, focus, { column, row });
         return true;
     }
 

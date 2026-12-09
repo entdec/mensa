@@ -520,6 +520,32 @@ class SheetTest < ApplicationSystemTestCase
     assert_equal ["What does it cost?", "Is it in stock?", "When does it ship?"], (0..2).map { |row| cell(row, 0).text }
   end
 
+  test "a row dropped outside the sheet stays where it was" do
+    visit sheet_url
+
+    number = find(".mensa-sheet th[data-row='0']")
+    number.hover
+    handle = number.find(".mensa-sheet__drag-handle")
+    page.driver.browser.action.click_and_hold(handle.native).move_by(0, 40)
+      .move_to(find_button("Save").native).release.perform
+
+    assert_no_selector ".mensa-sheet__drop-line"
+    assert_equal ["What does it cost?", "Is it in stock?", "When does it ship?"], (0..2).map { |row| cell(row, 0).text }
+  end
+
+  test "Escape cancels dragging a row" do
+    visit sheet_url
+
+    number = find(".mensa-sheet th[data-row='0']")
+    number.hover
+    handle = number.find(".mensa-sheet__drag-handle")
+    page.driver.browser.action.click_and_hold(handle.native).move_by(0, 40).move_by(0, 40)
+      .send_keys(:escape).release.perform
+
+    assert_no_selector ".mensa-sheet__drop-line"
+    assert_equal ["What does it cost?", "Is it in stock?", "When does it ship?"], (0..2).map { |row| cell(row, 0).text }
+  end
+
   test "the row menu moves the selected row up and down" do
     visit sheet_url
 
@@ -608,6 +634,25 @@ class SheetTest < ApplicationSystemTestCase
     assert_equal 12, result["rows"][0]["kolom_4"]
   end
 
+  test "an extra column and its values are still there after saving twice" do
+    visit sheet_url(extra: 1)
+
+    open_column_menu 2
+    choose_in_menu "Insert column right"
+    cell(0, 3).click
+    type "Boxed", :enter
+    click_button "Save"
+
+    assert_selector ".mensa-sheet th[data-col='3']", text: "Column 4"
+    assert_cell 0, 3, "Boxed"
+    click_button "Save"
+
+    assert_selector ".mensa-sheet th[data-col='3']", text: "Column 4"
+    assert_cell 0, 3, "Boxed"
+    assert_equal({"key" => "column_4", "label" => "Column 4", "type" => "text", "extra" => true}, result["columns"].last)
+    assert_equal "Boxed", result["rows"][0]["column_4"]
+  end
+
   test "Escape in the rename field keeps the label" do
     visit sheet_url(extra: 1)
 
@@ -675,6 +720,19 @@ class SheetTest < ApplicationSystemTestCase
     assert_selector ".mensa-sheet [role='grid'][aria-rowcount='6']"
     assert_equal "", cell(1, 0).text
     assert_equal "mensa-sheet__table", evaluate_script("document.activeElement.className")
+  end
+
+  test "in a sheet of one column Shift+F10 opens the column menu, on a selected row the row menu" do
+    visit sheet_url(one_column: 1)
+
+    cell(0, 0).click
+    type [:shift, :f10]
+    assert_equal "Sort ascending", evaluate_script("document.activeElement.textContent")
+    type :escape
+
+    find(".mensa-sheet th[data-row='1']").click
+    type [:shift, :f10]
+    assert_equal "Insert row above", evaluate_script("document.activeElement.textContent")
   end
 
   test "a dragged column width is still there after reloading" do
