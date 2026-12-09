@@ -700,6 +700,13 @@ class SheetTest < ApplicationSystemTestCase
     assert_no_selector ".mensa-sheet th[data-col='3']"
   end
 
+  test "the Free sheet sample has only the user's columns" do
+    visit sheet_url
+    click_link "Free sheet"
+
+    assert_equal ["Column 1"], column_labels
+  end
+
   test "a sheet of only the user's columns starts with one, renamed, added to and submitted" do
     visit sheet_url(extra: 1, no_columns: 1, locale: "nl")
     assert_equal %w[Kolom\ 1], column_labels
