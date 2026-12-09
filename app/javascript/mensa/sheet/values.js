@@ -14,6 +14,7 @@ const BOOLEANS = {
 const TRUE_WORDS = ["1", "true", "yes", "y", "ja", "j", "waar", "x"]
 const FALSE_WORDS = ["0", "false", "no", "n", "nee", "onwaar"]
 
+// Other locales fall back to the en patterns.
 function language (locale) {
   const code = String(locale || "en").toLowerCase().split(/[-_]/)[0]
   return SEPARATORS[code] ? code : "en"
@@ -27,11 +28,12 @@ function parseNumber (text, locale) {
   const { decimal, group } = SEPARATORS[language(locale)]
   const d = escapeRegExp(decimal)
   const g = escapeRegExp(group)
-  const compact = text.replace(/\s/g, "")
-  const pattern = new RegExp(`^[+-]?(?:\\d{1,3}(?:${g}\\d{3})+|\\d+)?(?:${d}\\d+)?$`)
+  // A space (also a non-breaking one) works as a thousands separator, between groups of 3 only.
+  const compact = text
+  const pattern = new RegExp(`^[+-]?(?:\\d{1,3}(?:(?:${g}|[ \\u00a0\\u202f])\\d{3})+|\\d+)?(?:${d}\\d+)?$`)
   if (!/\d/.test(compact) || !pattern.test(compact)) return null
 
-  const number = Number(compact.split(group).join("").replace(decimal, "."))
+  const number = Number(compact.split(group).join("").replace(/[ \u00a0\u202f]/g, "").replace(decimal, "."))
   return Number.isFinite(number) ? number : null
 }
 

@@ -10,6 +10,14 @@ test("numbers as the locale writes them", () => {
   assert.deepEqual(parseValue("number", "abc", "nl"), { value: "abc", valid: false })
 })
 
+test("a space only as a thousands separator", () => {
+  assert.deepEqual(parseValue("number", "1 234,5", "nl"), { value: 1234.5, valid: true })
+  assert.deepEqual(parseValue("number", "1\u00a0234,5", "nl"), { value: 1234.5, valid: true })
+  assert.deepEqual(parseValue("number", "1\u202f234", "en"), { value: 1234, valid: true })
+  assert.deepEqual(parseValue("number", "1 2", "nl"), { value: "1 2", valid: false })
+  assert.deepEqual(parseValue("number", "12 34", "nl"), { value: "12 34", valid: false })
+})
+
 test("dates become ISO", () => {
   assert.deepEqual(parseValue("date", "31-12-2026", "nl"), { value: "2026-12-31", valid: true })
   assert.deepEqual(parseValue("date", "2026-12-31", "nl"), { value: "2026-12-31", valid: true })
@@ -61,6 +69,16 @@ test("parseTSV", () => {
   assert.deepEqual(parseTSV('"say ""hi"""'), [['say "hi"']])
   assert.deepEqual(parseTSV("a\t\tb"), [["a", "", "b"]])
   assert.deepEqual(parseTSV(""), [])
+})
+
+test("parseTSV edge cases", () => {
+  assert.deepEqual(parseTSV('"a\r\nb"\tc\r\n'), [["a\r\nb", "c"]])
+  assert.deepEqual(parseTSV("a\rb\rc"), [["a"], ["b"], ["c"]])
+  assert.deepEqual(parseTSV("a\t"), [["a", ""]])
+  assert.deepEqual(parseTSV("a\t\nb\t"), [["a", ""], ["b", ""]])
+  // A lone quote opens a quoted cell that never closes: an empty cell, as Excel reads it.
+  assert.deepEqual(parseTSV('"'), [[""]])
+  assert.deepEqual(parseTSV('"\tb'), [["\tb"]])
 })
 
 test("toTSV quotes and round-trips", () => {

@@ -2,7 +2,7 @@
 // "mensa/sheet/values" is app/javascript/mensa/sheet/values.js, a folder is its
 // index.js and "mensa/components/<path>" is app/components/mensa/<path>.js.
 import { register } from "node:module"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import path from "node:path"
 import { isMainThread } from "node:worker_threads"
@@ -21,6 +21,15 @@ export function resolve (specifier, context, nextResolve) {
   if (!file) return nextResolve(specifier, context)
 
   return { url: pathToFileURL(file).href, shortCircuit: true }
+}
+
+// Files under app/ are modules, though the package isn't marked as one (that would change how
+// the rest of the package is read); saying so here keeps Node from guessing and warning.
+export function load (url, context, nextLoad) {
+  if (url.startsWith(pathToFileURL(path.join(root, "app/")).href)) {
+    return { format: "module", source: readFileSync(fileURLToPath(url)), shortCircuit: true }
+  }
+  return nextLoad(url, context)
 }
 
 // This file is both the --import entry and the hooks module, which Node loads in a worker too.
