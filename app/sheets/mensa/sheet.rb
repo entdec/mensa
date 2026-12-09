@@ -21,10 +21,11 @@ module Mensa
       raise Invalid, "a sheet is an object with columns and rows" unless document.is_a?(Hash)
 
       declared = columns.index_by(&:key)
+      extra_types = extra_types.map(&:to_sym)
       parsed = Array(document["columns"]).map do |column|
         raise Invalid, "a column is an object" unless column.is_a?(Hash)
 
-        parse_column(column, declared, extra_columns, extra_types.map(&:to_sym))
+        parse_column(column, declared, extra_columns, extra_types)
       end
 
       keys = parsed.map(&:key)
@@ -47,6 +48,7 @@ module Mensa
         known
       else
         raise Invalid, "unknown column #{key}" unless extra_columns
+        raise Invalid, "a column needs a key other than id" if key.blank? || key == "id"
         raise Invalid, "column #{key} can't be of type #{type}" unless extra_types.include?(type)
         Column.new(key: key, label: column["label"], type: type, extra: true)
       end

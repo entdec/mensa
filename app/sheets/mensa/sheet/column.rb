@@ -11,7 +11,7 @@ module Mensa
         @type = type.to_sym
         @required = required
         @readonly = readonly
-        @options = options
+        @options = normalize_options(options)
         @extra = extra
       end
 
@@ -25,6 +25,29 @@ module Mensa
           "extra" => extra,
           "options" => options&.map { |value, label| {"value" => value, "label" => label} }
         }.compact
+      end
+
+      private
+
+      # Options are kept as [value, label] pairs, given as pairs, a hash of
+      # value to label, or hashes with value and label.
+      def normalize_options(options)
+        return if options.nil?
+        raise ArgumentError, "options must be pairs, a hash or hashes" unless options.respond_to?(:map)
+
+        options.map do |option|
+          case option
+          when Array
+            raise ArgumentError, "an option is a value and a label" unless option.size == 2
+            option
+          when Hash
+            option = option.symbolize_keys
+            raise ArgumentError, "an option has a value and a label" unless option.key?(:value) && option.key?(:label)
+            [option[:value], option[:label]]
+          else
+            raise ArgumentError, "an option is a pair or a hash, not #{option.inspect}"
+          end
+        end
       end
     end
   end

@@ -46,7 +46,7 @@ module Mensa
 
     test "parse returns columns in the given order and rows as hashes" do
       data = Sheet.parse(
-        json(rows: [{"id" => "r1", "question" => "Why?", "price" => 3}]).to_json,
+        json(rows: [{"question" => "Why?", "price" => 3, "id" => "r1"}]).to_json,
         columns: columns
       )
       assert_equal %w[question price kind], data.columns.map(&:key)
@@ -102,7 +102,34 @@ module Mensa
 
     test "an extra column of a type outside extra_types is invalid" do
       assert_raises(Sheet::Invalid) { Sheet.parse(with_extra("number"), columns: columns, extra_columns: true) }
-      assert Sheet.parse(with_extra("number"), columns: columns, extra_columns: true, extra_types: %i[text number])
+      data = Sheet.parse(with_extra("number"), columns: columns, extra_columns: true, extra_types: %i[text number])
+      assert_equal :number, data.columns.last.type
+    end
+
+    test "an extra column needs a key other than id" do
+      ["", "id"].each do |key|
+        extra = json(columns: base_columns + [{"key" => key, "type" => "text"}])
+        assert_raises(Sheet::Invalid) { Sheet.parse(extra, columns: columns, extra_columns: true) }
+      end
+    end
+
+    test "a row may use an extra column's key" do
+      data = Sheet.parse(with_extra("text").merge("rows" => [{"id" => "r1", "notes" => "hi"}]),
+        columns: columns, extra_columns: true)
+      assert_equal "hi", data.rows.first["notes"]
+    end
+
+    test "options may be pairs, a hash or hashes" do
+      expected = [{"value" => "a", "label" => "A"}]
+      [[["a", "A"]], {"a" => "A"}, [{value: "a", label: "A"}], [{"value" => "a", "label" => "A"}]].each do |options|
+        assert_equal expected, Sheet::Column.new(key: "k", type: :choice, options: options).to_h["options"]
+      end
+    end
+
+    test "options of another shape raise" do
+      [[1], [["a"]], [{value: "a"}], "a"].each do |options|
+        assert_raises(ArgumentError) { Sheet::Column.new(key: "k", type: :choice, options: options) }
+      end
     end
 
     test "a duplicate column key is invalid" do
