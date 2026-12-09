@@ -29,11 +29,10 @@ function parseNumber (text, locale) {
   const d = escapeRegExp(decimal)
   const g = escapeRegExp(group)
   // A space (also a non-breaking one) works as a thousands separator, between groups of 3 only.
-  const compact = text
   const pattern = new RegExp(`^[+-]?(?:\\d{1,3}(?:(?:${g}|[ \\u00a0\\u202f])\\d{3})+|\\d+)?(?:${d}\\d+)?$`)
-  if (!/\d/.test(compact) || !pattern.test(compact)) return null
+  if (!/\d/.test(text) || !pattern.test(text)) return null
 
-  const number = Number(compact.split(group).join("").replace(/[ \u00a0\u202f]/g, "").replace(decimal, "."))
+  const number = Number(text.split(group).join("").replace(/[ \u00a0\u202f]/g, "").replace(decimal, "."))
   return Number.isFinite(number) ? number : null
 }
 
@@ -118,7 +117,7 @@ export function formatValue (type, value, locale, column = null) {
 
 // Tab-separated text as Excel writes it: cells with a tab, newline or quote are quoted, quotes doubled.
 // A quote that is never closed is read as the text it is: nothing is dropped.
-export function parseTSV (text, literal = new Set()) {
+function parse (text, literal) {
   const rows = []
   let row = []
   let cell = ""
@@ -150,10 +149,14 @@ export function parseTSV (text, literal = new Set()) {
     }
   }
 
-  if (quoted) return parseTSV(text, new Set([...literal, quoteStart]))
+  if (quoted) return parse(text, new Set([...literal, quoteStart]))
 
   if (pending) { row.push(cell); rows.push(row) }
   return rows
+}
+
+export function parseTSV (text) {
+  return parse(text, new Set())
 }
 
 export function toTSV (grid) {
