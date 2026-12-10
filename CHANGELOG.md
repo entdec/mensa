@@ -7,6 +7,8 @@
   rounded too.
 - The views menu and its submenu have the filter menu's spacing: inset by
   0.5rem, items 0.5rem high padding.
+- The views button is as high as the toolbar's other buttons, padded and
+  highlighted on hover as they are.
 
 - `sheet(form, :attribute, columns: …, rows: …)`: a spreadsheet-like form
   field. Cells are edited by their type (text, long text, number, date,

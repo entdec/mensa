@@ -3,7 +3,7 @@
 }
 
 .mensa-table__views__trigger {
-    @apply h-full flex items-center gap-1.5 px-3 rounded-md text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 whitespace-nowrap cursor-pointer transition-colors;
+    @apply self-center h-[26px] flex items-center gap-1.5 px-1.5 rounded-md text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 whitespace-nowrap cursor-pointer transition-colors;
 }
 
 .mensa-table__views__trigger-icon {
