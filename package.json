@@ -2,12 +2,5 @@
   "name": "@entdec/mensa",
   "scripts": {
     "test:js": "node --test --import ./test/javascript/importmap_loader.mjs \"test/javascript/**/*.test.mjs\""
-  },
-  "dependencies": {
-    "postcss-advanced-variables": "^4.0.0",
-    "postcss-import": "^16.0.1",
-    "postcss-mixins": "^9.0.4",
-    "standard": "^17.1.2",
-    "tailwindcss": "^3.4.1"
   }
 }
