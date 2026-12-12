@@ -626,6 +626,27 @@ the form submits. The options:
   the request fails, or a row doesn't have one value per column after its id,
   the sheet says the rows couldn't be loaded and its input stays empty:
   submitted, `Mensa::Sheet.parse` raises `Invalid`.
+  The URL may answer with JSON lines instead (a `Content-Type` with
+  `ndjson`, such as `application/x-ndjson`), which the sheet reads as they
+  arrive: an optional first line `{"total": 400000}`, then lines
+  `{"rows": [[id, value, …], …], "errors": {…}}` (`errors` optional per line,
+  for that line's rows). The sheet is drawn, and can be edited, from the first
+  line with rows; each later line's rows are added at the end (as rows given:
+  not undone, their changes tracked as the others'), with a counter under the
+  grid, "Loading rows… 120,000 of 400,000" (or "120,000 rows" without a
+  total), until the last is in. `element.loading` is true while rows are read;
+  after each line a bubbling `mensa:sheet-rows` (`detail: {loaded, total}`,
+  `total` null when not given) tells the page how many are in, and
+  `mensa:sheet-loaded` follows the last. Until then filters and sorting are
+  off (their menu items disabled, "Rows with errors" not shown;
+  `filter_errors: true` applies after the last line), the empty row below the
+  last isn't shown, and a paste past the rows loaded is cut off there (what
+  didn't fit is said). With `submit: :changes` a save sends the changes made
+  so far; with the whole sheet the input stays empty until the last row is in,
+  so an early save is refused by `parse`. A load that breaks off partway says
+  the rows couldn't be loaded, under the rows that came: they stay, can be
+  edited and, with `submit: :changes`, saved; the whole sheet's input stays
+  empty.
 - `frozen: true` on a column keeps it in view, right of the row numbers,
   while the sheet scrolls sideways. Frozen columns are the first ones:
   `columns:` with a frozen column after an unfrozen one raises
@@ -751,7 +772,8 @@ columns `parse` returned. A declared extra column may be renamed, retyped
 - `element.flush()` does what the submit does, for a page that reads the
   input (or sends the form) itself: a cell being edited is saved, and the
   input is written now. Before the rows of `rows_url:` are there it does
-  nothing: the input stays empty.
+  nothing: the input stays empty (with the whole sheet, until the last line
+  of JSON lines is in).
 - A page restored from Turbo's cache rebuilds the sheet from the server's
   data, not from what was edited.
 

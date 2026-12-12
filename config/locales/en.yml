@@ -47,6 +47,8 @@ en:
       required: Required
       loading: "Loading rows…"
       load_failed: "The rows couldn't be loaded. Reload the page to try again."
+      loading_rows: "Loading rows… %{loaded} of %{total}"
+      rows_loaded: "%{loaded} rows"
       filter: "Filter…"
       filtered: Filtered
       filter_dialog: "Filter %{column}"

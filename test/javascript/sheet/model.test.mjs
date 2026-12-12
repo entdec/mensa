@@ -796,3 +796,84 @@ test("setColumn sets a column's hint and className, known columns too, outside t
   assert.throws(() => model.setColumn("nope", { hint: "x" }), /No column nope/)
   assert.deepEqual(model.columnsJSON()[0], { key: "question", label: "Question", type: "text" })
 })
+
+test("appendRows adds given rows at the end, as fromCompact reads them", () => {
+  const model = SheetModel.fromCompact({ columns: COLUMNS, rows: [["a", "One", 3, "X1"]] })
+  const version = model.rowsVersion
+
+  assert.equal(model.appendRows([["b", "Two", null, "X2"], [7, "Three", 2, null]]), 2)
+  assert.deepEqual(ids(model), ["a", "b", "7"])
+  assert.deepEqual(model.rows[1], { id: "b", question: "Two", code: "X2" })
+  assert.equal(model.rowIndex("7"), 2)
+  assert.notEqual(model.rowsVersion, version)
+  assert.deepEqual(model.changes(), { changed: {}, added: [], removed: [], order: null })
+})
+
+test("rows appended count as given: an edit is changed, a delete removed", () => {
+  const model = SheetModel.fromCompact({ columns: COLUMNS, rows: [["a", "One", 3, "X1"]] })
+  model.appendRows([["b", "Two", 1, "X2"], ["c", "Three", 2, "X3"]])
+
+  model.setCells([{ rowId: "b", key: "question", text: "Twee" }])
+  model.deleteRows(["c"])
+  const changes = model.changes()
+
+  assert.deepEqual(Object.keys(changes.changed), ["b"])
+  assert.equal(changes.changed.b.question, "Twee")
+  assert.deepEqual(changes.removed, ["c"])
+  assert.deepEqual(changes.added, [])
+  assert.equal(changes.order, null)
+})
+
+test("appending isn't undone; an edit made before it is", () => {
+  const model = SheetModel.fromCompact({ columns: COLUMNS, rows: [["a", "One", 3, "X1"]] })
+  model.setCells([{ rowId: "a", key: "question", text: "Een" }])
+  model.appendRows([["b", "Two", 1, "X2"]])
+
+  model.undo()
+  assert.deepEqual(ids(model), ["a", "b"])
+  assert.equal(model.rows[0].question, "One")
+  assert.equal(model.canUndo, false)
+})
+
+test("a row inserted before an append stays where it was, added after the row before it", () => {
+  const model = SheetModel.fromCompact({ columns: COLUMNS, rows: [["a", "One", 3, "X1"]] })
+  const [id] = model.insertRows(1)
+  model.setCells([{ rowId: id, key: "question", text: "New" }])
+  model.appendRows([["b", "Two", 1, "X2"]])
+
+  assert.deepEqual(ids(model), ["a", id, "b"])
+  const changes = model.changes()
+  assert.deepEqual(changes.added.map((row) => [row.question, row.after]), [["New", "a"]])
+  assert.equal(changes.order, null)
+})
+
+test("appendRows throws on a row of the wrong length, appending none of them", () => {
+  const model = SheetModel.fromCompact({ columns: COLUMNS, rows: [["a", "One", 3, "X1"]] })
+
+  assert.throws(() => model.appendRows([["b", "Two", 1, "X2"], ["c", "Three"]]), /row 2 has 2 values/)
+  assert.deepEqual(ids(model), ["a"])
+})
+
+test("an appended row with an id already there gets a new one", () => {
+  const model = SheetModel.fromCompact({ columns: COLUMNS, rows: [["a", "One", 3, "X1"]] })
+  model.appendRows([["a", "Again", 1, null]])
+
+  assert.equal(model.rows[0].id, "a")
+  assert.match(model.rows[1].id, /^r_[0-9a-z]{8}$/)
+})
+
+test("400 appends of 1,000 rows to a 1,000-row model take under 2 s", () => {
+  const line = (from) => Array.from({ length: 1000 }, (_, i) => [String(from + i), `Question ${from + i}`, from + i, null])
+  const model = SheetModel.fromCompact({ columns: COLUMNS, rows: line(0) })
+  model.rowIndex("0")
+
+  const start = performance.now()
+  for (let n = 1; n <= 400; n++) {
+    model.appendRows(line(n * 1000))
+    model.rowIndex(String(n * 1000))
+  }
+  const took = performance.now() - start
+
+  assert.equal(model.rows.length, 401000)
+  assert.ok(took < 2000, `took ${took} ms`)
+})

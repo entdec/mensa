@@ -47,6 +47,8 @@ nl:
       required: Verplicht
       loading: "Rijen laden…"
       load_failed: "De rijen konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen."
+      loading_rows: "Rijen laden… %{loaded} van %{total}"
+      rows_loaded: "%{loaded} rijen"
       filter: "Filteren…"
       filtered: Gefilterd
       filter_dialog: "%{column} filteren"

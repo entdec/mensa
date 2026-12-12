@@ -4,7 +4,8 @@
 // activate one, Escape and Tab close the menu.
 //
 // open(items, anchor, {label, opener}) takes items as
-//   {label, action, checked?} | {separator: true} | {group: label, items: [...]}
+//   {label, action, checked?, disabled?} | {separator: true} | {group: label, items: [...]}
+// A disabled item is shown, and can be moved to, but does nothing.
 // and an anchor element to lie under. onClose is called when it closes, with
 // whether focus should go back to the sheet.
 export class SheetMenu {
@@ -74,8 +75,9 @@ export class SheetMenu {
             button.setAttribute("role", "menuitemradio");
             button.setAttribute("aria-checked", item.checked ? "true" : "false");
         }
+        if (item.disabled) button.setAttribute("aria-disabled", "true");
         button.dataset.action = this.actions.length;
-        this.actions.push(item.action);
+        this.actions.push(item.disabled ? null : item.action);
         return [button];
     }
 
@@ -97,6 +99,7 @@ export class SheetMenu {
         const button = event.target.closest("button[data-action]");
         if (!button) return;
         const action = this.actions[+button.dataset.action];
+        if (!action) return;
         this.close(true);
         action?.();
     }

@@ -12,6 +12,9 @@
 # errors) instead of having them in the page, ?fail=1 makes that a 500,
 # ?wrong=N makes row N of ?rows=… a "fout" question (?wrong=all every row), and
 # ?short=N sends row N one value short.
+# ?lines=1 sends them as JSON lines (application/x-ndjson): {"total": N} first, then
+# lines of ?line= rows (default 100) with their errors, ?slow=1 waiting 0.2 s
+# before each line after the first and ?fail_after=N breaking off after N lines.
 # ?changes=1 makes the sheet submit only what changed (every row has an id then),
 # read back with Mensa::Sheet.parse_changes and shown as it was read.
 # ?frozen=1 freezes the question column, ?frozen=2 the price column too.
@@ -32,13 +35,9 @@ class SheetsController < ApplicationController
     return head :internal_server_error if params[:fail].present?
 
     rows = given_rows
-    render json: {
-      rows: rows.map.with_index(1) do |row, number|
-        values = [row["id"], *columns.map { |column| row[column[:key]] }]
-        (number == params[:short].to_i) ? values[0...-1] : values
-      end,
-      errors: errors_for(rows)
-    }
+    return render_lines(rows) if params[:lines].present?
+
+    render json: {rows: compact_rows(rows), errors: errors_for(rows)}
   end
 
   def create
@@ -62,6 +61,37 @@ class SheetsController < ApplicationController
   end
 
   private
+
+  def compact_rows(rows, from: 1)
+    rows.map.with_index(from) do |row, number|
+      values = [row["id"], *columns.map { |column| row[column[:key]] }]
+      (number == params[:short].to_i) ? values[0...-1] : values
+    end
+  end
+
+  # Written as the lines are made, not buffered: with ?slow=1 the first rows arrive seconds before the last.
+  def render_lines(rows)
+    size = params[:line].presence&.to_i || 100
+    fail_after = params[:fail_after].presence&.to_i
+    slow = params[:slow].present?
+    columns # read before the body is written, outside the request's thread
+    headers["Content-Type"] = "application/x-ndjson"
+    headers["Cache-Control"] = "no-cache"
+    headers["X-Accel-Buffering"] = "no"
+    headers.delete("Content-Length")
+    self.response_body = Enumerator.new do |out|
+      out << {total: rows.size}.to_json + "\n"
+      rows.each_slice(size).with_index do |slice, index|
+        if fail_after && index >= fail_after
+          # The lines before have reached the browser (the socket isn't held back) before the connection breaks
+          sleep 0.5
+          raise "Broken off after #{fail_after} lines"
+        end
+        sleep 0.2 if slow && index.positive?
+        out << {rows: compact_rows(slice, from: index * size + 1), errors: errors_for(slice)}.to_json + "\n"
+      end
+    end
+  end
 
   def create_changes
     changes = Mensa::Sheet.parse_changes(params.dig(:list, :sheet), columns: Mensa::Sheet.columns(columns),

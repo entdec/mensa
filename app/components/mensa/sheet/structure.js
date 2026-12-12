@@ -184,14 +184,16 @@ export class SheetStructure {
         const t = this.i18n;
         const key = column.key;
         const items = [];
+        // While rows load, sorting and filters would miss those still to come
+        const disabled = this.sheet.reading;
         if (this.sortable) {
             items.push(
-                { label: t.sort_ascending || "Sort ascending", action: () => this.sortBy(key, "asc") },
-                { label: t.sort_descending || "Sort descending", action: () => this.sortBy(key, "desc") },
+                { label: t.sort_ascending || "Sort ascending", action: () => this.sortBy(key, "asc"), disabled },
+                { label: t.sort_descending || "Sort descending", action: () => this.sortBy(key, "desc"), disabled },
                 { separator: true },
             );
         }
-        items.push({ label: t.filter || "Filter…", action: () => this.filter.open(key, this.header(col) || this.renderer.scroller) });
+        items.push({ label: t.filter || "Filter…", action: () => this.filter.open(key, this.header(col) || this.renderer.scroller), disabled });
         if (this.view.columnFilter(key)) items.push({ label: t.clear_filters || "Clear filters", action: () => this.sheet.clearFilters() });
         items.push({ separator: true });
         // Frozen columns are a leading run: a column isn't inserted or moved into or out of it

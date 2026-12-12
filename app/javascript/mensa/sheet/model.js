@@ -82,14 +82,8 @@ export class SheetModel {
     this._originals = new Map()
     // Ids of given rows deleted now, kept by deleteRows and its undo.
     this._removed = new Set()
-    for (const given of rows) {
-      const row = { ...given }
-      // Row ids are strings: an id given as a number is kept as its string.
-      row.id = isEmpty(row.id) || this._given.has(String(row.id)) ? this._newId(this._given) : String(row.id)
-      this._given.add(row.id)
-      this._rows.push(row)
-    }
-    this._givenOrder = this._rows.map((row) => row.id)
+    this._givenOrder = []
+    this._addGiven(rows)
 
     this._undo = []
     this._redo = []
@@ -102,16 +96,24 @@ export class SheetModel {
   // A model of rows given as arrays, [id, ...values] in the order of columns, as a server sends many rows.
   // A row of another length throws: its values would be in the wrong columns.
   static fromCompact ({ columns = [], rows = [], ...options } = {}) {
-    const keys = columns.map((column) => column.key)
-    const objects = rows.map((values, index) => {
-      if (!Array.isArray(values) || values.length !== keys.length + 1) {
-        throw new Error(`row ${index + 1} has ${Array.isArray(values) ? values.length : "no"} values, not the ${keys.length} columns' and an id`)
-      }
-      const row = { id: values[0] }
-      for (let i = 0; i < keys.length; i++) if (!isEmpty(values[i + 1])) row[keys[i]] = values[i + 1]
-      return row
-    })
-    return new SheetModel({ columns, rows: objects, ...options })
+    const model = new SheetModel({ columns, rows: compactRows(rows, columns), ...options })
+    // The keys rows are given in, for rows appended later: the columns as given, whatever they become
+    model._compactKeys = columns.map((column) => column.key)
+    return model
+  }
+
+  // Appends rows given as fromCompact takes them ([id, ...values] in the order of the columns the model was
+  // made with), as rows given: not an operation (not undone, nothing to tell), their changes tracked as for the
+  // rows given at first. A row of another length throws, appending none. Returns how many were appended.
+  appendRows (rows) {
+    const keys = this._compactKeys || this._columns.map((column) => column.key)
+    const objects = compactRows(rows, keys.map((key) => ({ key })))
+    const from = this._rows.length
+    this._addGiven(objects)
+    // The row index grows with the rows rather than being made again
+    if (this._rowIndexes) for (let i = from; i < this._rows.length; i++) this._rowIndexes.set(this._rows[i].id, i)
+    this._rowsVersion++
+    return objects.length
   }
 
   // The current columns and rows, in order. Read them, don't change them:
@@ -555,6 +557,18 @@ export class SheetModel {
 
   // Internals
 
+  // Rows given (at first, or appended) added at the end: ids are strings (one given as a number is kept as its
+  // string), a row without one or with one taken gets a new one.
+  _addGiven (rows) {
+    for (const given of rows) {
+      const row = { ...given }
+      row.id = isEmpty(row.id) || this._given.has(String(row.id)) ? this._newId(this._given) : String(row.id)
+      this._given.add(row.id)
+      this._givenOrder.push(row.id)
+      this._rows.push(row)
+    }
+  }
+
   _rowJSON (row) {
     const json = { id: row.id }
     for (const column of this._columns) json[column.key] = isEmpty(row[column.key]) ? null : row[column.key]
@@ -684,6 +698,20 @@ export class SheetModel {
     while (taken.has(`${base}_${n}`)) n++
     return `${base}_${n}`
   }
+}
+
+// Rows as arrays, [id, ...values] in the order of columns, as objects. A row of another length throws: its
+// values would be in the wrong columns.
+function compactRows (rows, columns) {
+  const keys = columns.map((column) => column.key)
+  return rows.map((values, index) => {
+    if (!Array.isArray(values) || values.length !== keys.length + 1) {
+      throw new Error(`row ${index + 1} has ${Array.isArray(values) ? values.length : "no"} values, not the ${keys.length} columns' and an id`)
+    }
+    const row = { id: values[0] }
+    for (let i = 0; i < keys.length; i++) if (!isEmpty(values[i + 1])) row[keys[i]] = values[i + 1]
+    return row
+  })
 }
 
 // A number as the locale writes its decimals, without grouping (1234,5 in nl), as values.js reads it back.

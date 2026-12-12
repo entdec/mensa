@@ -27,6 +27,17 @@
   with a row that hasn't one value per column, says so and submits nothing,
   which `Mensa::Sheet.parse` refuses. `rows_url:` with `rows:` or `errors:`
   raises `ArgumentError`: the errors come with the rows.
+- `rows_url:` may answer with JSON lines (`application/x-ndjson`: an optional
+  `{"total": n}`, then `{"rows": […], "errors": {…}}` lines), read as they
+  arrive: the sheet is drawn and editable from the first line, later lines are
+  appended (not undone, their changes tracked as given rows'), and a counter
+  under the grid says "Loading rows… 120,000 of 400,000" until the last.
+  `element.loading`, a bubbling `mensa:sheet-rows` (`detail: {loaded, total}`)
+  after each line and `mensa:sheet-loaded` after the last. Filters, sorting,
+  the empty row below the last and pasting past the rows loaded wait for the
+  last row, as does the whole sheet's input (`submit: :changes` saves the
+  changes made so far). A load that breaks off partway keeps the rows that
+  came. A response that isn't JSON lines is read as before.
 - A sheet stays quick at 400,000 rows: editing (also with an error on every
   row), deleting many rows or a column and their undo, and what's submitted.
 - `element.flush()` saves a cell being edited and writes the sheet's input

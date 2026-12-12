@@ -5,7 +5,8 @@ import { valueText } from "mensa/components/sheet/editors";
 // Draws a sheet's model as a grid: the header, and only the rows in view
 // (plus OVERSCAN either side) between two spacers that keep the scroll height.
 // The rows are those options.view shows (mensa/sheet/view), indexed by their
-// display index 0…view.length, the last being the empty row below the last;
+// display index 0…view.length, the last being the empty row below the last
+// (left out while options.endRow() is false: rows still loading);
 // a row's number is its place in the model. Columns are 0…model.columns.length
 // - 1. Cells carry data-row (the display index) and data-col. A filtered
 // column's header has a mark.
@@ -47,9 +48,9 @@ export class SheetRenderer {
         this.build();
     }
 
-    // The rows shown; the empty row below the last counts as a row.
+    // The rows shown; the empty row below the last counts as a row, when it's shown.
     get rowCount() {
-        return this.view.length + 1;
+        return this.view.length + (this.options.endRow?.() === false ? 0 : 1);
     }
 
     // The model's row at a display index, undefined for the empty row.
@@ -90,7 +91,8 @@ export class SheetRenderer {
 
     // Draws what changed since the last render: the rows in view again when
     // the model or the window moved, else only the selection's marks (a
-    // drawn cell stays the same element, so a double click lands on it).
+    // drawn cell stays the same element, so a double click lands on it) and
+    // the space below them (rows appended out of view lengthen it).
     // invalidate() forces a full redraw (an editor registered later).
     invalidate() {
         this.version++;
@@ -119,7 +121,11 @@ export class SheetRenderer {
         const { first, last } = this.visibleRows();
         this.renderErrorMessages(first, last);
         const drawn = `${this.version}:${first}:${last}:${this.rowHeight}`;
-        if (drawn === this.drawn) return this.renderSelection();
+        if (drawn === this.drawn) {
+            const below = this.tbody.lastElementChild?.firstElementChild;
+            if (below) below.style.height = `${Math.max((this.rowCount - 1 - last) * (this.rowHeight || 0), 0)}px`;
+            return this.renderSelection();
+        }
         this.drawn = drawn;
 
         const rowHeight = this.rowHeight || 0;

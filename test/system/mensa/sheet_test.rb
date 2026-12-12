@@ -1595,6 +1595,141 @@ class SheetTest < ApplicationSystemTestCase
     end
   end
 
+  test "shows the first rows before the rest have loaded" do
+    visit sheet_url(url: 1, lines: 1, rows: 5000, slow: 1)
+
+    assert_cell 0, 0, "Question 1"
+    assert_match(/\ALoading rows… \d{1,3}(,\d{3})? of 5,000\z/, find(".mensa-sheet__progress").text)
+    assert_equal true, evaluate_script("document.querySelector('mensa-sheet').loading")
+    assert_no_selector ".mensa-sheet[aria-busy='true']"
+
+    assert_no_selector ".mensa-sheet__progress", wait: 30
+    assert_equal false, evaluate_script("document.querySelector('mensa-sheet').loading")
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='5002']"
+    execute_script("const s = document.querySelector('.mensa-sheet__scroller'); s.scrollTop = s.scrollHeight")
+    assert_cell 4999, 0, "Question 5000"
+  end
+
+  test "tells the page how many rows have loaded, and when the last has" do
+    visit sheet_url(url: 1, lines: 1, rows: 250, slow: 1)
+
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='252']"
+    assert_no_selector ".mensa-sheet__progress"
+    assert_equal [[100, 250], [200, 250], [250, 250]], evaluate_script("window.sheetRowEvents")
+    assert_equal 3, evaluate_script("window.sheetLoadedAfter")
+  end
+
+  test "edits made while loading are saved as changes" do
+    visit sheet_url(url: 1, lines: 1, rows: 5000, slow: 1, changes: 1)
+
+    assert_cell 0, 0, "Question 1"
+    assert_selector ".mensa-sheet__progress"
+    cell(0, 0).click
+    type "Edited", :enter
+    assert_cell 0, 0, "Edited"
+    assert_selector ".mensa-sheet__progress"
+
+    assert_no_selector ".mensa-sheet__progress", wait: 30
+    click_button "Save"
+    assert_equal ["1"], result["changed"].keys
+    assert_equal "Edited", result["changed"]["1"]["question"]
+    assert_equal [], result["added"]
+    assert_equal [], result["removed"]
+    assert_nil result["order"]
+  end
+
+  test "filters wait for the last row" do
+    visit sheet_url(url: 1, lines: 1, rows: 5000, slow: 1)
+
+    assert_cell 0, 0, "Question 1"
+    open_column_menu 0
+    assert_selector ".mensa-sheet__menu button[aria-disabled='true']", text: "Filter…"
+    assert_selector ".mensa-sheet__menu button[aria-disabled='true']", text: "Sort ascending"
+    choose_in_menu "Filter…"
+    assert_no_selector ".mensa-sheet__filter"
+    type :escape
+
+    assert_no_selector ".mensa-sheet__progress", wait: 30
+    open_column_menu 0
+    assert_no_selector ".mensa-sheet__menu button[aria-disabled]"
+    choose_in_menu "Filter…"
+    assert_selector ".mensa-sheet__filter"
+  end
+
+  test "a whole-sheet save while loading saves nothing" do
+    visit sheet_url(url: 1, lines: 1, rows: 5000, slow: 1)
+
+    assert_cell 0, 0, "Question 1"
+    cell(0, 0).click
+    type "Edited", :enter
+    assert_selector ".mensa-sheet__progress"
+    assert_equal "", input_value
+    click_button "Save"
+
+    assert_match(/\AInvalid/, find("#result").text)
+  end
+
+  test "a load failing partway keeps the loaded rows" do
+    visit sheet_url(url: 1, lines: 1, rows: 3000, fail_after: 2)
+
+    assert_selector ".mensa-sheet [role='alert']", text: "The rows couldn't be loaded"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='201']"
+    assert_no_selector ".mensa-sheet__progress", text: "Loading rows"
+    assert_equal false, evaluate_script("document.querySelector('mensa-sheet').loading")
+    assert_cell 0, 0, "Question 1"
+    assert_equal "", input_value
+  end
+
+  test "a load failing partway with changes keeps the loaded rows editable and saved" do
+    visit sheet_url(url: 1, lines: 1, rows: 3000, fail_after: 2, changes: 1)
+
+    assert_selector ".mensa-sheet [role='alert']", text: "The rows couldn't be loaded"
+    cell(0, 0).click
+    type "Edited", :enter
+    assert_cell 0, 0, "Edited"
+    click_button "Save"
+
+    assert_equal ["1"], result["changed"].keys
+  end
+
+  test "the empty row below the last waits for the last row" do
+    visit sheet_url(url: 1, lines: 1, rows: 20, line: 2, slow: 1)
+
+    assert_cell 0, 0, "Question 1"
+    loading, new_rows = evaluate_script(<<~JS)
+      [document.querySelector('mensa-sheet').loading, document.querySelectorAll('.mensa-sheet__row--new').length]
+    JS
+    assert_equal [true, 0], [loading, new_rows]
+
+    assert_no_selector ".mensa-sheet__progress", wait: 10
+    assert_selector ".mensa-sheet__row--new", count: 1
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='22']"
+  end
+
+  test "a paste past the rows loaded so far is cut off and said" do
+    visit sheet_url(url: 1, lines: 1, rows: 20, line: 2, slow: 1)
+
+    assert_cell 0, 0, "Question 1"
+    pasted = evaluate_script(<<~'JS')
+      (() => {
+        const element = document.querySelector("mensa-sheet")
+        const sheet = window.Stimulus.getControllerForElementAndIdentifier(element, "mensa-sheet")
+        const loaded = sheet.model.rows.length
+        sheet.selectRange({ row: loaded - 1, col: 0 }, { row: loaded - 1, col: 0 })
+        sheet.focusGrid()
+        const data = new DataTransfer()
+        data.setData("text/plain", "a\nb\nc")
+        const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true })
+        Object.defineProperty(event, "clipboardData", { value: data })
+        sheet.grid.dispatchEvent(event)
+        return [loaded, sheet.model.rows.length, sheet.model.rows[loaded - 1].question]
+      })()
+    JS
+    loaded, after, value = pasted
+    assert_equal [loaded, "a"], [after, value]
+    assert_selector ".mensa-sheet__status", text: "2 cells didn't fit"
+  end
+
   private
 
   def sheet_column_events

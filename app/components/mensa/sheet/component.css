@@ -136,6 +136,15 @@ mensa-sheet {
     @apply text-red-700 dark:text-red-300;
 }
 
+/* How many rows are in while the rest load, under the grid; or that the rest didn't load. */
+.mensa-sheet__progress {
+    @apply mt-1 text-sm text-gray-600 dark:text-gray-300 tabular-nums;
+}
+
+.mensa-sheet__progress--failed {
+    @apply text-red-700 dark:text-red-300;
+}
+
 .mensa-sheet__status {
     @apply mt-1 text-sm text-amber-700 dark:text-amber-300;
 }
@@ -207,6 +216,11 @@ mensa-sheet {
 
 .mensa-sheet__menu-item {
     @apply block w-full border-0 bg-transparent px-3 py-1.5 rounded text-left cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 focus:bg-gray-100 dark:focus:bg-gray-700 focus:outline-none;
+}
+
+/* Shown, but doing nothing for now (sorting and filters while rows load). */
+.mensa-sheet__menu-item[aria-disabled="true"] {
+    @apply text-gray-400 dark:text-gray-500 cursor-default hover:bg-transparent dark:hover:bg-transparent;
 }
 
 .mensa-sheet__menu-item[role="menuitemradio"] {

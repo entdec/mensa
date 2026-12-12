@@ -116,6 +116,8 @@ export class SheetEditors {
     // at its end.
     edit(row, col, typed = null) {
         if (this.open || this.pendingAt(row, col)) return;
+        // No row is added past the last while rows load (all of them deleted, say)
+        if (this.sheet.incomplete && !this.sheet.rowAt(row)) return;
         const kind = editKind(this.model.columns[col]);
         if (kind === "toggle") return this.toggle(row, col);
         if (kind === "app") return this.editByApp(row, col, typed);
