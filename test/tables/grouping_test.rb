@@ -1,45 +1,41 @@
 require "test_helper"
 
 class GroupedCustomerTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name)
-    column(:country) do
-      groupable true
-    end
-    column(:industry) do
-      groupable true
-    end
-    column(:isin)
-    column(:number_of_employees) do
-      aggregates :sum, :min, :max, :count
-    end
-    column(:market_cap) do
-      aggregates :sum
-    end
+  column(:name)
+  column(:country) do
+    groupable true
+  end
+  column(:industry) do
+    groupable true
+  end
+  column(:isin)
+  column(:number_of_employees) do
+    aggregates :sum, :min, :max, :count
+  end
+  column(:market_cap) do
+    aggregates :sum
   end
 end
 
 class DefaultGroupedCustomerTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name)
-    column(:country) do
-      groupable true
-    end
-    column(:number_of_employees) do
-      aggregates :sum
-    end
+  column(:name)
+  column(:country) do
+    groupable true
+  end
+  column(:number_of_employees) do
+    aggregates :sum
+  end
 
-    group_by :country
-    aggregates number_of_employees: :sum
+  group_by :country
+  aggregates number_of_employees: :sum
 
-    view :ungrouped do
-      name "Ungrouped"
-      group_by ""
-    end
+  view :ungrouped do
+    name "Ungrouped"
+    group_by ""
   end
 end
 

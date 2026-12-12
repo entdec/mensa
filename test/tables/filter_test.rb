@@ -2,100 +2,90 @@ require "test_helper"
 require "pry"
 
 class NoValueFilterTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:role) do
-      filter do
-        operator :is_current
-      end
+  column(:role) do
+    filter do
+      operator :is_current
     end
   end
 end
 
 class CustomerFilterTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name)
-    column(:country) do
-      filter
-    end
-    column(:isin) do
-      filter
-    end
-    column(:number_of_employees) do
-      filter
-    end
-    column(:country_code) do
-      attribute "LOWER(customers.country)"
-      filter
-    end
+  column(:name)
+  column(:country) do
+    filter
+  end
+  column(:isin) do
+    filter
+  end
+  column(:number_of_employees) do
+    filter
+  end
+  column(:country_code) do
+    attribute "LOWER(customers.country)"
+    filter
   end
 end
 
 class CustomerUserEmailsFilterTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name)
-    # Untyped aggregate, filtered in the HAVING
-    column(:user_emails) do
-      attribute "STRING_AGG(users.email, ', ')"
-      filter do
-        having true
-      end
+  column(:name)
+  # Untyped aggregate, filtered in the HAVING
+  column(:user_emails) do
+    attribute "STRING_AGG(users.email, ', ')"
+    filter do
+      having true
     end
+  end
 
-    scope do
-      Customer.joins(:users).group(:id)
-    end
+  scope do
+    Customer.joins(:users).group(:id)
   end
 end
 
 class CustomScopeFilterTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name) do
-      filter do
-        collection -> { %w[NL DE FR] }
-        operators [:is, :isnt]
-        operator :isnt
-        multiple true
-        # Filters on country even though the column shows the name, so the
-        # default `(customers.name) = value` comparison would match nothing.
-        scope ->(value) { where(country: value) }
-      end
+  column(:name) do
+    filter do
+      collection -> { %w[NL DE FR] }
+      operators [:is, :isnt]
+      operator :isnt
+      multiple true
+      # Filters on country even though the column shows the name, so the
+      # default `(customers.name) = value` comparison would match nothing.
+      scope ->(value) { where(country: value) }
     end
-    column(:country) do
-      filter do
-        operators [:is, :isnt, :is_empty]
-        scope ->(value, operator) {
-          case operator
-          when :isnt then where.not(country: value)
-          when :is_empty then where(country: nil)
-          else where(country: value)
-          end
-        }
-      end
+  end
+  column(:country) do
+    filter do
+      operators [:is, :isnt, :is_empty]
+      scope ->(value, operator) {
+        case operator
+        when :isnt then where.not(country: value)
+        when :is_empty then where(country: nil)
+        else where(country: value)
+        end
+      }
     end
-    column(:stock_symbol) do
-      filter do
-        scope proc { |value| where(country: value) }
-      end
+  end
+  column(:stock_symbol) do
+    filter do
+      scope proc { |value| where(country: value) }
     end
   end
 end
 
 class InvalidOperatorsFilterTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:country) do
-      filter do
-        operators [:is, :fake_operator]
-      end
+  column(:country) do
+    filter do
+      operators [:is, :fake_operator]
     end
   end
 end

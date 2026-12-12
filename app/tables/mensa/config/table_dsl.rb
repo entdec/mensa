@@ -1,46 +1,45 @@
 # class UsersTable < Mensa::Base
-#   definition do
-#     model User
+#   model User
 #
-#     render do # default Standard components
-#       html # Mensa::TableComponent::Default
-#       json # Mensa::JsonRenderer::Default
-#       csv # Mensa::CsvRenderer::Default
-#     end
-#
-#     column(:first_name) do
-#       filter
-#       # render do
-#       #   html do |c|
-#       #     link_to(edit_contact_path(c)) do
-#       #       content_tag("i", nil, class: "fal fa-book")
-#       #     end
-#       #   end
-#       # end
-#     end
-#     column :last_name do
-#       filter
-#     end
-#     column :email
-#     column :phone_number
-#     column :state
-#     column :city
-#     column :created_at
-#
-#     order last_name: :asc
-#     link { |user| edit_user_path(user) }
-#
-#
-#     action :activate do
-#       link { |user| edit_user_path(user) }
-#       icon "fa-check"
-#     end
-#     action :delete do
-#       link { |user| edit_user_path(user) }
-#       link_attributes "data-turbo-method" => "delete"
-#       icon "fa-xmark"
-#     end
+#   render do # default Standard components
+#     html # Mensa::TableComponent::Default
+#     json # Mensa::JsonRenderer::Default
+#     csv # Mensa::CsvRenderer::Default
 #   end
+#
+#   column(:first_name) do
+#     filter
+#     # render do
+#     #   html do |c|
+#     #     link_to(edit_contact_path(c)) do
+#     #       content_tag("i", nil, class: "fal fa-book")
+#     #     end
+#     #   end
+#     # end
+#   end
+#   column :last_name do
+#     filter
+#   end
+#   column :email
+#   column :phone_number
+#   column :state
+#   column :city
+#   column :created_at
+#
+#   order last_name: :asc
+#   link { |user| edit_user_path(user) }
+#
+#
+#   action :activate do
+#     link { |user| edit_user_path(user) }
+#     icon "fa-check"
+#   end
+#   action :delete do
+#     link { |user| edit_user_path(user) }
+#     link_attributes "data-turbo-method" => "delete"
+#     icon "fa-xmark"
+#   end
+# end
 
 module Mensa::Config
   class TableDsl

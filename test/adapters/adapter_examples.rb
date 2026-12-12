@@ -26,32 +26,28 @@ module AdapterExamples
     account = Object.const_set(:"#{namespace}Account", Class.new(record_class) { self.table_name = "#{prefix}_accounts" })
 
     Object.const_set(:"#{namespace}PeopleTable", Class.new(Mensa::Base) {
-      definition do
-        model person
+      model person
 
-        column(:name)
-        column(:city) do
-          groupable true
-          filter
-        end
-        column(:score)
-        column(:label) do
-          attribute label
-          filter
-        end
+      column(:name)
+      column(:city) do
+        groupable true
+        filter
+      end
+      column(:score)
+      column(:label) do
+        attribute label
+        filter
       end
     })
 
     Object.const_set(:"#{namespace}AccountsTable", Class.new(Mensa::Base) {
-      definition do
-        model account
+      model account
 
-        tree parent: :parent_id, position: :position
+      tree parent: :parent_id, position: :position
 
-        column(:name)
-        column(:kind) do
-          filter
-        end
+      column(:name)
+      column(:kind) do
+        filter
       end
     })
   end

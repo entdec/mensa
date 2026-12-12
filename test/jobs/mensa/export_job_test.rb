@@ -5,13 +5,11 @@ require "tmpdir"
 require "turbo/broadcastable/test_helper"
 
 class ExportJobCsvBlockTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:email) do
-      render do
-        csv { |user| "#{user.email.upcase} #{user_path(user)}" }
-      end
+  column(:email) do
+    render do
+      csv { |user| "#{user.email.upcase} #{user_path(user)}" }
     end
   end
 end

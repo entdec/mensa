@@ -4,28 +4,24 @@ require "test_helper"
 
 class FilterPillListComponentTest < ViewComponent::TestCase
   class NoFilterColumnsTable < Mensa::Base
-    definition do
-      model User
+    model User
 
-      column(:first_name) do
-        filter false
-      end
+    column(:first_name) do
+      filter false
+    end
 
-      column(:last_name) do
-        filter false
-      end
+    column(:last_name) do
+      filter false
     end
   end
 
   class CollectionFilterTable < Mensa::Base
-    definition do
-      model User
+    model User
 
-      column(:role) do
-        filter do
-          collection [["Admin", "admin"], ["User", "user"], ["Guest", "guest"]]
-          multiple true
-        end
+    column(:role) do
+      filter do
+        collection [["Admin", "admin"], ["User", "user"], ["Guest", "guest"]]
+        multiple true
       end
     end
   end

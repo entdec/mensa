@@ -8,6 +8,11 @@ module Mensa
   extend Configurable
 
   class << self
+    # Mensa's deprecations, registered with the app's (Rails.application.deprecators)
+    def deprecator
+      @deprecator ||= ActiveSupport::Deprecation.new("1.0", "Mensa")
+    end
+
     def for_name(name, config = {})
       instance = class_for_name(name).new(config)
       instance.name = name

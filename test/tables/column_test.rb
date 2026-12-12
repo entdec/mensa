@@ -2,94 +2,82 @@ require "test_helper"
 require "pry"
 
 class FormatColumnTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:created_at)
+  column(:created_at)
 
-    column(:updated_at) do
-      format :iso8601 do
-        time_zone { Time.zone }
-      end
+  column(:updated_at) do
+    format :iso8601 do
+      time_zone { Time.zone }
     end
   end
 end
 
 class RelativeColumnTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:created_at) { format :relative }
-    column(:updated_at) do
-      format :relative do
-        within { 2.days }
-      end
+  column(:created_at) { format :relative }
+  column(:updated_at) do
+    format :relative do
+      within { 2.days }
     end
   end
 end
 
 class RenderOnlyColumnTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:customer) do
-      render do
-        html { |user| user.customer_id }
-      end
+  column(:first_name)
+  column(:customer) do
+    render do
+      html { |user| user.customer_id }
     end
-    column(:full_name) do
-      method :to_s
-      filter do
-        scope ->(value) { where("users.first_name ILIKE ?", value) }
-      end
-    end
-    column(:hidden_first_name) do
-      attribute "users.first_name"
-      sortable false
-      filter false
-    end
-    column(:users_count) do
-      sortable true
-    end
-    internal :customer_id
-
-    scope -> { User.select("users.*, 1 AS users_count") }
   end
+  column(:full_name) do
+    method :to_s
+    filter do
+      scope ->(value) { where("users.first_name ILIKE ?", value) }
+    end
+  end
+  column(:hidden_first_name) do
+    attribute "users.first_name"
+    sortable false
+    filter false
+  end
+  column(:users_count) do
+    sortable true
+  end
+  internal :customer_id
+
+  scope -> { User.select("users.*, 1 AS users_count") }
 end
 
 # The customer column shadows the User#customer association
 class ShadowingAttributeColumnTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:customer) do
-      attribute "upper(users.first_name)"
-    end
+  column(:customer) do
+    attribute "upper(users.first_name)"
   end
 end
 
 # The customer column comes from an alias in the scope, not User#customer
 class ShadowingAliasColumnTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:customer)
+  column(:customer)
 
-    scope -> { User.select("users.*, 'aliased' AS customer") }
-  end
+  scope -> { User.select("users.*, 'aliased' AS customer") }
 end
 
 # The customer column calls User#customer, as it asks for it
 class MethodColumnTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:customer) do
-      method true
-    end
-    internal :customer_id
+  column(:customer) do
+    method true
   end
+  internal :customer_id
 end
 
 class ColumnTest < ActiveSupport::TestCase
@@ -332,17 +320,13 @@ class ColumnTest < ActiveSupport::TestCase
     formats = Mensa.config.column_formats
     Mensa.config.column_formats = {updated_at: :relative}
     table = Class.new(Mensa::Base) do
-      definition do
-        model User
-        column(:updated_at)
-        column(:created_at)
-      end
+      model User
+      column(:updated_at)
+      column(:created_at)
     end
     own = Class.new(Mensa::Base) do
-      definition do
-        model User
-        column(:updated_at) { format :short }
-      end
+      model User
+      column(:updated_at) { format :short }
     end
 
     assert_predicate table.new({}).column(:updated_at).format, :relative?

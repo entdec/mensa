@@ -32,7 +32,9 @@ Features:
 ## Usage
 
 Add tables in your app/tables folder, inheriting from ApplicationTable.
-This in turn should inherit from Mensa::Base.
+This in turn should inherit from Mensa::Base. A table's definition is its
+class body (`model User`, `column :name`, ...). The older `definition do ... end`
+around it still works, but is deprecated.
 
 You can give columns an arbitrary name, it can match the database column, translations will be taken from `activerecord.attributes.<model>.<column>`:
 

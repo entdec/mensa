@@ -4,57 +4,55 @@ require "test_helper"
 # string, integer, datetime and uuid columns, the others are attributes with
 # a type.
 class OperatorTypesTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name)                     # string
-    column(:number_of_employees)      # integer
-    column(:created_at)               # datetime
-    column(:id) do                    # uuid
-      sortable false
-    end
-    column(:notes) do
-      attribute "customers.name"
-      type :text
-    end
-    column(:weight) do
-      attribute "customers.number_of_employees::float"
-      type :float
-    end
-    column(:price) do
-      attribute "customers.market_cap::numeric / 100"
-      type :decimal
-    end
-    column(:listed) do
-      attribute "customers.stock_symbol IS NOT NULL"
-      type :boolean
-    end
-    column(:founded_on) do
-      attribute "customers.created_at::date"
-      type :date
-    end
-    column(:opens_at) do
-      attribute "customers.created_at::time"
-      type :time
-    end
-    column(:settings) do
-      attribute "jsonb_build_object('country', customers.country)"
-      type :jsonb
-    end
-    column(:raw_settings) do
-      attribute "json_build_object('country', customers.country)"
-      type :json
-      sortable false
-    end
-    column(:label) do                 # untyped attribute, treated as text
-      attribute "customers.name || ' ' || customers.country"
-    end
-    column(:flag) do
-      attribute "customers.stock_symbol IS NOT NULL"
-      type :boolean
-      filter do
-        operators [:is, :matches, :gt]
-      end
+  column(:name)                     # string
+  column(:number_of_employees)      # integer
+  column(:created_at)               # datetime
+  column(:id) do                    # uuid
+    sortable false
+  end
+  column(:notes) do
+    attribute "customers.name"
+    type :text
+  end
+  column(:weight) do
+    attribute "customers.number_of_employees::float"
+    type :float
+  end
+  column(:price) do
+    attribute "customers.market_cap::numeric / 100"
+    type :decimal
+  end
+  column(:listed) do
+    attribute "customers.stock_symbol IS NOT NULL"
+    type :boolean
+  end
+  column(:founded_on) do
+    attribute "customers.created_at::date"
+    type :date
+  end
+  column(:opens_at) do
+    attribute "customers.created_at::time"
+    type :time
+  end
+  column(:settings) do
+    attribute "jsonb_build_object('country', customers.country)"
+    type :jsonb
+  end
+  column(:raw_settings) do
+    attribute "json_build_object('country', customers.country)"
+    type :json
+    sortable false
+  end
+  column(:label) do                 # untyped attribute, treated as text
+    attribute "customers.name || ' ' || customers.country"
+  end
+  column(:flag) do
+    attribute "customers.stock_symbol IS NOT NULL"
+    type :boolean
+    filter do
+      operators [:is, :matches, :gt]
     end
   end
 end

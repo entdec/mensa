@@ -29,10 +29,8 @@ class DslLogicTest < ActiveSupport::TestCase
     end
 
     class TestBase < SampleBase # rubocop:disable Lint/ConstantDefinitionInBlock
-      definition do
-        column :first_name
-        column :last_name
-      end
+      column :first_name
+      column :last_name
     end
 
     subject = TestBase.new({})
@@ -65,5 +63,22 @@ class DslLogicTest < ActiveSupport::TestCase
   test "internal column is a column with internal set to true" do
     subject = TestTable.new({})
     assert_equal true, subject.column(:customer_id).internal?
+  end
+
+  test "definition do still defines a table, and is deprecated" do
+    table_class = nil
+    assert_deprecated(/`definition do \.\.\. end` in .* is deprecated/, Mensa.deprecator) do
+      table_class = Class.new(Mensa::Base) do
+        definition do
+          model User
+          column(:email)
+        end
+      end
+    end
+    assert_equal ["email"], table_class.new({}).columns.map { it.name.to_s }
+  end
+
+  test "Mensa's deprecations are the app's" do
+    assert_same Mensa.deprecator, Rails.application.deprecators[:mensa]
   end
 end

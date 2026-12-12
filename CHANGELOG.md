@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `definition do ... end` is deprecated: a table's definition is written in
+  its class body, as the README and the generator do. The block still works,
+  with a deprecation warning (`Mensa.deprecator`, registered with the app's
+  deprecators). The dummy app and the tests no longer use it.
 - `count false` in a table's definition pages it without counting its rows:
   no total, a next page while there are more. Mensa logs a table whose count
   takes `Mensa.config.slow_count` seconds (0.5 by default) or more, once, as

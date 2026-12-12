@@ -2,15 +2,13 @@
 
 # Accounts as a tree with their parent's name, from a join in the scope
 class AccountParentsTable < Mensa::Base
-  definition do
-    model Account
+  model Account
 
-    tree parent: :parent_id, position: :position
+  tree parent: :parent_id, position: :position
 
-    column(:name)
-    column(:parent_name) do
-      attribute "parents_accounts.name"
-    end
+  column(:name)
+  column(:parent_name) do
+    attribute "parents_accounts.name"
   end
 
   def scope = Account.left_joins(:parent)

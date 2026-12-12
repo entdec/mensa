@@ -15,34 +15,30 @@ if ActiveSupport::TestCase.respond_to?(:fixture_paths=)
 end
 
 class TestTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:last_name)
-    column(:name) do
-      attribute "CONCAT(first_name, last_name)"
-    end
-    column(:role) do
-      filter
-    end
-    internal :customer_id
+  column(:first_name)
+  column(:last_name)
+  column(:name) do
+    attribute "CONCAT(first_name, last_name)"
+  end
+  column(:role) do
+    filter
+  end
+  internal :customer_id
 
+  link { |test| root_path }
+
+  action :edit do
     link { |test| root_path }
-
-    action :edit do
-      link { |test| root_path }
-    end
   end
 end
 
 class CustomerTable < Mensa::Base
-  definition do
-    column(:name)
-    column(:country) do
-      filter
-    end
-
-    link { |test| root_path }
+  column(:name)
+  column(:country) do
+    filter
   end
+
+  link { |test| root_path }
 end

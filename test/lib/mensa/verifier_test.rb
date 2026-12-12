@@ -3,238 +3,202 @@ require "mensa/testing"
 require "rake"
 
 class VerifierBrokenColumnTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:broken) do
-      attribute "users.no_such_column"
-    end
+  column(:first_name)
+  column(:broken) do
+    attribute "users.no_such_column"
   end
 end
 
 class VerifierBrokenFilterTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:role) do
-      filter do
-        collection -> { User.ROLES }
-        scope ->(value) { where("users.no_such_column = ?", value) }
-      end
+  column(:first_name)
+  column(:role) do
+    filter do
+      collection -> { User.ROLES }
+      scope ->(value) { where("users.no_such_column = ?", value) }
     end
   end
 end
 
 class VerifierBrokenExportTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:email) do
-      render do
-        csv { |_user| raise "no csv for you" }
-      end
+  column(:first_name)
+  column(:email) do
+    render do
+      csv { |_user| raise "no csv for you" }
     end
   end
 end
 
 class VerifierBrokenGroupingTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name) do
-      aggregates :sum
-    end
-    column(:country) do
-      groupable true
-    end
-    column(:industry)
-
-    group_by :industry
+  column(:name) do
+    aggregates :sum
   end
+  column(:country) do
+    groupable true
+  end
+  column(:industry)
+
+  group_by :industry
 end
 
 class VerifierHiddenColumnTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:email) do
-      visible -> { false }
-    end
+  column(:first_name)
+  column(:email) do
+    visible -> { false }
   end
 end
 
 class VerifierEmptyTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:email)
+  column(:first_name)
+  column(:email)
 
-    scope -> { User.where("1 = 0") }
-  end
+  scope -> { User.where("1 = 0") }
 end
 
 class VerifierWritingTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name) do
-      render do
-        html { |user| User.find(user.id).update!(first_name: "Changed") }
-      end
+  column(:first_name) do
+    render do
+      html { |user| User.find(user.id).update!(first_name: "Changed") }
     end
   end
 end
 
 class VerifierBrokenViewTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
+  column(:first_name)
 
-    view :missing do
-      name "Missing column"
-      filter :no_such_column do
-        value "x"
-      end
+  view :missing do
+    name "Missing column"
+    filter :no_such_column do
+      value "x"
     end
   end
 end
 
 class VerifierBrokenActionTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
+  column(:first_name)
 
-    action :edit do
-      link { |user| edit_user_path(user) }
-    end
-    action :archive do
-      link { |user| archive_user_path(user) }
-    end
+  action :edit do
+    link { |user| edit_user_path(user) }
+  end
+  action :archive do
+    link { |user| archive_user_path(user) }
   end
 end
 
 class VerifierCsvBlockTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:email) do
-      render do
-        csv { |user| "#{user.email} #{user_path(user)}" }
-      end
+  column(:email) do
+    render do
+      csv { |user| "#{user.email} #{user_path(user)}" }
     end
   end
 end
 
 class VerifierBadDefaultsTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
+  column(:first_name)
 
-    order no_such_column: :asc, first_name: :sideways
-    column_order [:first_name, :gone]
-  end
+  order no_such_column: :asc, first_name: :sideways
+  column_order [:first_name, :gone]
 end
 
 class VerifierNPlusOneTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:customer) do
-      render do
-        html { |user| user.customer.name }
-      end
+  column(:first_name)
+  column(:customer) do
+    render do
+      html { |user| user.customer.name }
     end
-    internal :customer_id
   end
+  internal :customer_id
 end
 
 class VerifierPreloadedTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:customer) do
-      render do
-        html { |user| user.customer.name }
-      end
+  column(:first_name)
+  column(:customer) do
+    render do
+      html { |user| user.customer.name }
     end
-    internal :customer_id
-
-    scope -> { User.includes(:customer) }
   end
+  internal :customer_id
+
+  scope -> { User.includes(:customer) }
 end
 
 class VerifierMissingForeignKeyTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:customer) do
-      render do
-        html { |user| user.customer.name }
-      end
+  column(:first_name)
+  column(:customer) do
+    render do
+      html { |user| user.customer.name }
     end
   end
 end
 
 class VerifierCountingTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name)
-    column(:users) do
-      render do
-        html { |customer| customer.users.count }
-      end
+  column(:name)
+  column(:users) do
+    render do
+      html { |customer| customer.users.count }
     end
   end
 end
 
 class VerifierNullValueTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name)
-    column(:stock_symbol) do
-      render do
-        html { |customer| customer.stock_symbol.downcase }
-      end
+  column(:name)
+  column(:stock_symbol) do
+    render do
+      html { |customer| customer.stock_symbol.downcase }
     end
-
-    order name: :asc
-    # Only ESA has no stock symbol, and it's in neither the first nor the
-    # last page's sample
-    scope -> { Customer.where.not(stock_symbol: nil).or(Customer.where(name: "ESA")) }
   end
+
+  order name: :asc
+  # Only ESA has no stock symbol, and it's in neither the first nor the
+  # last page's sample
+  scope -> { Customer.where.not(stock_symbol: nil).or(Customer.where(name: "ESA")) }
 end
 
 class VerifierNumberFilterTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name)
-    column(:number_of_employees)
-  end
+  column(:name)
+  column(:number_of_employees)
 end
 
 # How Mensa used to handle a column_order: it dropped the columns it didn't list
 class VerifierDroppingColumnsTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:last_name)
-    column(:email)
-  end
+  column(:first_name)
+  column(:last_name)
+  column(:email)
 
   def column_order
     config[:column_order].presence&.map(&:to_sym) || super
@@ -242,43 +206,39 @@ class VerifierDroppingColumnsTable < Mensa::Base
 end
 
 class VerifierUntypedAttributeTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name)
-    column(:has_users) do
-      attribute "EXISTS (SELECT 1 FROM users WHERE users.customer_id = customers.id)"
-    end
-    column(:typed_has_users) do
-      attribute "EXISTS (SELECT 1 FROM users WHERE users.customer_id = customers.id)"
-      type :boolean
-    end
-    column(:label) do
-      attribute "customers.name || ' ' || customers.country"
-    end
+  column(:name)
+  column(:has_users) do
+    attribute "EXISTS (SELECT 1 FROM users WHERE users.customer_id = customers.id)"
+  end
+  column(:typed_has_users) do
+    attribute "EXISTS (SELECT 1 FROM users WHERE users.customer_id = customers.id)"
+    type :boolean
+  end
+  column(:label) do
+    attribute "customers.name || ' ' || customers.country"
   end
 end
 
 class VerifierEmptyColumnTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:first_name)
-    column(:customer)
-    column(:nickname)
-    column(:customer_record) do
-      method :customer
-    end
-    column(:avatar) do
-      render do
-        html { |user| user.first_name }
-      end
-    end
-    column(:users_count)
-    internal :customer_id
-
-    scope -> { User.select("users.*, 1 AS users_count") }
+  column(:first_name)
+  column(:customer)
+  column(:nickname)
+  column(:customer_record) do
+    method :customer
   end
+  column(:avatar) do
+    render do
+      html { |user| user.first_name }
+    end
+  end
+  column(:users_count)
+  internal :customer_id
+
+  scope -> { User.select("users.*, 1 AS users_count") }
 end
 
 class VerifierTest < ActiveSupport::TestCase

@@ -1,32 +1,26 @@
 require "test_helper"
 
 class SearchAliasTable < Mensa::Base
-  definition do
-    model User
+  model User
 
-    column(:full_name) do
-      attribute "CONCAT(first_name, ' ', last_name)"
-    end
+  column(:full_name) do
+    attribute "CONCAT(first_name, ' ', last_name)"
   end
 end
 
 class SearchCustomerTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name)
-    column(:number_of_employees)
-    column(:created_at)
-  end
+  column(:name)
+  column(:number_of_employees)
+  column(:created_at)
 end
 
 class SearchInternalTable < Mensa::Base
-  definition do
-    model Customer
+  model Customer
 
-    column(:name)
-    internal :country
-  end
+  column(:name)
+  internal :country
 end
 
 class SearchTest < ActiveSupport::TestCase
