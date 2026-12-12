@@ -756,7 +756,8 @@ widths are dragged at their edge and kept in the browser.
 The app's `errors:` are `{"<row id>" => {"<column key>" => "message",
 "_row" => "message"}}`. A cell's error marks the cell, shows its message on
 hover and is in its accessible description; a `_row` error marks the row's
-number. An error stays until its cell's value (for `_row`, any of the row's
+number. A row with any error is tinted red across, frozen columns included
+(`mensa-sheet__row--error`), and stays so until its errors clear. An error stays until its cell's value (for `_row`, any of the row's
 values) changes. Errors never block submitting, nor do the sheet's own marks (a value
 that doesn't fit, a required cell left empty).
 

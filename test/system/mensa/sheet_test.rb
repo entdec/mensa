@@ -348,6 +348,33 @@ class SheetTest < ApplicationSystemTestCase
     assert_equal "Question is wrong", find("##{description}", visible: :all).text(:all)
   end
 
+  test "a row with an error is tinted until its error clears" do
+    visit sheet_url(frozen: 1, rows: 3)
+
+    cell(0, 0).click
+    type "fout", :enter
+    cell(1, 1).click
+    type "-5", :enter
+    plain = background(2, 0)
+    plain_cell = background(2, 1)
+    click_button "Save"
+
+    assert_selector "tr.mensa-sheet__row--error[data-row='0']"
+    assert_selector "tr.mensa-sheet__row--error[data-row='1']"
+    assert_no_selector "tr.mensa-sheet__row--error[data-row='2']"
+    assert_not_equal plain_cell, background(0, 1), "the tint shows across the row"
+    assert_not_equal plain, background(1, 0), "the tint shows on the frozen cell of a row with only a row error"
+    assert_not_equal plain_cell, background(1, 1)
+
+    cell(1, 1).click
+    type "5", :enter
+    assert_no_selector "tr.mensa-sheet__row--error[data-row='1']"
+    assert_equal plain, background(1, 0)
+    cell(0, 0).click
+    type "Fixed", :enter
+    assert_no_selector "tr.mensa-sheet__row--error"
+  end
+
   test "an error stays until its cell is edited, and a row's until any of its cells is" do
     visit sheet_url
 

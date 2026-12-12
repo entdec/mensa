@@ -237,6 +237,7 @@ export class SheetRenderer {
         tr.setAttribute("aria-rowindex", row + 2);
         tr.dataset.row = row;
         if (!data) tr.classList.add("mensa-sheet__row--new");
+        if (data && Object.keys(this.options.errors?.()?.[data.id] || {}).length) tr.classList.add("mensa-sheet__row--error");
 
         const number = document.createElement("th");
         number.className = "mensa-sheet__row-number";

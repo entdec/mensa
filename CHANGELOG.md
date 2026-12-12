@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A sheet's row with an error (a cell's or a `_row` one) is tinted red across,
+  frozen columns too, until its errors clear.
 - Menus' items (columns, group by, views, save, a sheet's menu) are rounded and
   inset from the menu's edge, as the filter menu's; the views button's hover is
   rounded too.

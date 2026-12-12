@@ -46,6 +46,12 @@ mensa-sheet {
     @apply sticky z-[3] bg-white dark:bg-gray-800;
 }
 
+/* A row with an error: tinted across, frozen cells and the row number too (a tint on the tr
+   would hide behind their backgrounds). :where, so the cells' own tints are the more specific and show. */
+:where(.mensa-sheet__row--error > .mensa-sheet__cell) {
+    @apply bg-red-50 dark:bg-red-950;
+}
+
 .mensa-sheet__cell--in-range {
     @apply bg-primary-50 dark:bg-primary-900;
 }
@@ -59,7 +65,7 @@ mensa-sheet {
 }
 
 .mensa-sheet__cell--error {
-    @apply bg-red-50 dark:bg-red-900 text-red-800 dark:text-red-200;
+    @apply bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200;
 }
 
 .mensa-sheet__table {
