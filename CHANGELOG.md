@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.1 (2026-12-12)
+
 - Until a table's rows arrive it shows a placeholder: its columns' names over
   rows of bars, as many as the browser last saw for that table (ten the
   first time), so the page doesn't jump when they come. Not a `<table>`, so
