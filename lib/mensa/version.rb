@@ -1,3 +1,3 @@
 module Mensa
-  VERSION = "0.14.0.alpha"
+  VERSION = "0.14.0"
 end
