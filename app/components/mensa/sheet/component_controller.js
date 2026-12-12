@@ -27,6 +27,12 @@ export default class SheetComponentController extends ApplicationController {
 
     connect() {
         super.connect();
+        // What an earlier connection left: a disconnect after this one, while it
+        // still loads or when it failed, mustn't tear it down again, nor a write
+        // flush its model into the input.
+        clearTimeout(this.writeTimer);
+        this.writeTimer = null;
+        this.editors = this.renderer = this.structure = this.unsubscribe = this.listeners = this.model = this.fetching = this.loading = null;
         this.config = JSON.parse(this.configTarget.textContent || "{}");
         this.i18n = this.config.i18n || {};
         // A page restored from Turbo's cache has the grid drawn already
@@ -60,6 +66,7 @@ export default class SheetComponentController extends ApplicationController {
         this.element.setAttribute("aria-busy", "true");
         this.loading = this.message(this.i18n.loading || "Loading…", "status");
         this.fetching = new AbortController();
+        let data;
         try {
             const response = await fetch(url, {
                 credentials: "same-origin",
@@ -67,19 +74,21 @@ export default class SheetComponentController extends ApplicationController {
                 signal: this.fetching.signal,
             });
             if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-            const data = await response.json();
+            data = await response.json();
             if (!Array.isArray(data?.rows)) throw new Error("the rows are missing");
-            this.loading.remove();
-            this.start(SheetModel.fromCompact(this.modelOptions({ columns: this.config.columns || [], rows: data.rows })), data.errors);
-            this.element.removeAttribute("aria-busy");
-            this.element.dispatchEvent(new CustomEvent("mensa:sheet-loaded", { bubbles: true }));
         } catch (error) {
             if (error.name === "AbortError") return;
             console.error(error);
             this.loading.remove();
             this.loading = this.message(this.i18n.load_failed || "The rows couldn't be loaded.", "alert");
             this.element.removeAttribute("aria-busy");
+            return;
         }
+        // Not in the try: a fault in building the sheet isn't the rows not loading
+        this.loading.remove();
+        this.start(SheetModel.fromCompact(this.modelOptions({ columns: this.config.columns || [], rows: data.rows })), data.errors);
+        this.element.removeAttribute("aria-busy");
+        this.element.dispatchEvent(new CustomEvent("mensa:sheet-loaded", { bubbles: true }));
     }
 
     // A message in the sheet's box, in place of the grid.
