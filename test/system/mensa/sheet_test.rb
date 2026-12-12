@@ -1458,7 +1458,7 @@ class SheetTest < ApplicationSystemTestCase
     assert_equal 8, sheet_column_events.size
   end
 
-  test "the page can read the columns with element.columns(), before the rows load and after a rename" do
+  test "the page can read the columns with element.columns(), after the rows load and after a rename" do
     visit sheet_url(extra: 1, url: 1, rows: 3)
     expected = [{"key" => "question", "label" => "Question", "type" => "text"}, {"key" => "price", "label" => "Price", "type" => "number"},
       {"key" => "due", "label" => "Due", "type" => "date"}]

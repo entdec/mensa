@@ -619,7 +619,8 @@ the form submits. The options:
   the page (not with `rows:`), for sheets of many rows. It answers JSON,
   `{"rows": [[id, value, …]], "errors": {"row id": {"column key": "message"}}}`:
   each row an array, its id and then its values in the order of `columns:`
-  (`null` for none), `errors` as for `errors:` (optional). The sheet says it's
+  (`null` for none), `errors` as for `errors:` (optional; with `rows_url:` the
+  `errors:` option isn't used, the errors come with the response). The sheet says it's
   loading (`aria-busy="true"`) and dispatches a bubbling `mensa:sheet-loaded`
   when it has drawn the rows. If the request fails the sheet says so and its
   input stays empty: submitted, `Mensa::Sheet.parse` raises `Invalid`.
@@ -655,7 +656,8 @@ the form submits. The options:
 - `errors:` as below, `label:` the grid's accessible name (by default the
   attribute's name) and `height:` a CSS length for the sheet's height.
 - `filter_errors:` (default false) starts the sheet showing only the rows with
-  errors (see "Filters").
+  errors (see "Filters"); the page does the same with
+  `element.filterErrors(on)`.
 
 Types are `text`, `long_text` (its first line is shown, edited in a larger
 field; Enter is a new line, Cmd/Ctrl+Enter saves), `number` (a decimal comma
