@@ -519,6 +519,14 @@ test("rowIndex and columnIndex follow changes", () => {
   assert.equal(model.rowIndex("a"), -1)
   model.moveColumn("question", 2)
   assert.equal(model.columnIndex("question"), 2)
+
+  model.setCells([{ rowId: "c", key: "question", text: "Edited" }])
+  model.setCells([{ rowId: null, key: "question", text: "Added" }])
+  const added = model.rows[2].id
+  assert.equal(model.rowIndex(added), 2)
+  model.undo()
+  assert.equal(model.rowIndex(added), -1)
+  assert.equal(model.rowIndex("c"), 1)
 })
 
 test("sortBy compares numbers given as text by what they read as, in any locale's form", () => {
