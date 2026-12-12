@@ -59,6 +59,8 @@ export default class SheetComponentController extends ApplicationController {
         this.element.filterErrors = (on) => (this.view ? this.filterErrors(on) : (this.config.filterErrors = !!on));
         // A column's hint and class, from the page: before the rows are there, on what the model starts from
         this.element.setColumn = (key, attributes) => this.setColumn(key, attributes);
+        // The columns as mensa:sheet-columns has them, to read once a listener is attached
+        this.element.columns = () => this.columnsJSON();
         if (this.config.rowsUrl) this.load(this.config.rowsUrl);
         else this.start(new SheetModel(this.modelOptions({ rows: this.config.rows || [] })), this.config.errors);
     }
@@ -122,6 +124,16 @@ export default class SheetComponentController extends ApplicationController {
         return element;
     }
 
+    // The columns as the event carries them: from the model, or the config's while the rows load.
+    columnsJSON() {
+        if (this.model) return this.model.columnsJSON();
+        return (this.config.columns || []).map((column) => {
+            const json = { key: column.key, label: column.label, type: column.type };
+            if (column.extra) json.extra = true;
+            return json;
+        });
+    }
+
     // A column's hint and className (see the model's setColumn), drawn again at once.
     setColumn(key, attributes) {
         // While the rows load there's no model: the config's column is what it will start from
@@ -136,18 +148,28 @@ export default class SheetComponentController extends ApplicationController {
             }
             return;
         }
+        const column = this.model.columns[this.model.columnIndex(key)];
+        const before = column && [column.hint, column.className];
         this.model.setColumn(key, attributes);
+        // Called for every column on every event: drawn again only for a change, and not while the sheet
+        // announces its columns (it draws right after, from the version bumped here)
+        if (before.every((value, i) => value === [column.hint, column.className][i])) return;
         this.renderer.invalidate();
-        this.render();
+        if (!this.announcing) this.render();
     }
 
     // Tells the page the columns, when they differ from what it was last told: a bubbling mensa:sheet-columns.
     announceColumns() {
-        const columns = this.model.columnsJSON();
+        const columns = this.columnsJSON();
         const signature = JSON.stringify(columns);
         if (signature === this.announcedColumns) return;
         this.announcedColumns = signature;
-        this.element.dispatchEvent(new CustomEvent("mensa:sheet-columns", { bubbles: true, detail: { columns } }));
+        this.announcing = true;
+        try {
+            this.element.dispatchEvent(new CustomEvent("mensa:sheet-columns", { bubbles: true, detail: { columns } }));
+        } finally {
+            this.announcing = false;
+        }
     }
 
     // The sheet, drawn and listening, on its model and the app's errors.
@@ -207,7 +229,11 @@ export default class SheetComponentController extends ApplicationController {
         this.writeInput();
         // A frame later: a page's module script that listens may run just after this connects
         this.announcedColumns = null;
-        this.announceFrame = requestAnimationFrame(() => this.model === model && this.announceColumns());
+        this.announceFrame = requestAnimationFrame(() => {
+            if (this.model !== model) return;
+            this.announceColumns();
+            this.render();
+        });
     }
 
     disconnect() {
@@ -243,9 +269,10 @@ export default class SheetComponentController extends ApplicationController {
         this.clearEditedErrors();
         this.dropFiltersOfDeletedColumns();
         this.renderFilterBar();
+        // Before drawing, so what the page sets then is drawn at once
+        this.announceColumns();
         this.render();
         this.scheduleWrite();
-        this.announceColumns();
     }
 
     // The app's errors, {row id: {column key: message, _row: message}}, each

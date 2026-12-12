@@ -1391,8 +1391,6 @@ class SheetTest < ApplicationSystemTestCase
     assert_equal [5, 7], result["rows"].first(2).map { |row| row["count"] }
   end
 
-  private
-
   test "a column's hint is its header's title" do
     visit sheet_url(hint: 1)
 
@@ -1458,6 +1456,20 @@ class SheetTest < ApplicationSystemTestCase
     cell(0, 0).click
     type "Edited", :enter
     assert_equal 8, sheet_column_events.size
+  end
+
+  test "the page can read the columns with element.columns(), before the rows load and after a rename" do
+    visit sheet_url(extra: 1, url: 1, rows: 3)
+    expected = [{"key" => "question", "label" => "Question", "type" => "text"}, {"key" => "price", "label" => "Price", "type" => "number"},
+      {"key" => "due", "label" => "Due", "type" => "date"}]
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='5']"
+    assert_equal expected, evaluate_script("document.querySelector('mensa-sheet').columns()")
+
+    open_column_menu 2
+    choose_in_menu "Insert column right"
+    rename_column 3, "Note"
+    assert_equal expected + [{"key" => "column_4", "label" => "Note", "type" => "text", "extra" => true}],
+      evaluate_script("document.querySelector('mensa-sheet').columns()")
   end
 
   test "the sheet tells the page its columns after loading its rows, with their types" do
@@ -1528,6 +1540,8 @@ class SheetTest < ApplicationSystemTestCase
       end
     end
   end
+
+  private
 
   def sheet_column_events
     evaluate_script("window.sheetColumnEvents")
