@@ -143,6 +143,52 @@ class SheetTest < ApplicationSystemTestCase
     assert_nil result["order"]
   end
 
+  test "loads its rows from a URL" do
+    visit sheet_url(url: 1)
+
+    assert_cell 0, 0, "What does it cost?"
+    assert_equal "12.5", cell(0, 1).text
+    assert_equal "When does it ship?", cell(2, 0).text
+    assert_no_selector ".mensa-sheet[aria-busy='true']"
+    assert_selector ".mensa-sheet__loading", count: 0
+
+    cell(1, 0).click
+    type "Is it here?", :enter
+    click_button "Save"
+    assert_equal "Is it here?", result["rows"][1]["question"]
+    assert_equal "12.5", cell(0, 1).text
+  end
+
+  test "a row of a URL's rows with an error is marked" do
+    visit sheet_url(url: 1, rows: 3, wrong: 2)
+
+    assert_selector ".mensa-sheet td.mensa-sheet__cell--error[data-row='1'][data-col='0']"
+    assert_selector ".mensa-sheet td.mensa-sheet__cell--error", count: 1
+  end
+
+  test "a sheet whose rows didn't load says so and can't be saved" do
+    visit sheet_url(url: 1, fail: 1)
+
+    assert_selector ".mensa-sheet__loading", text: "The rows couldn't be loaded"
+    assert_no_selector ".mensa-sheet td"
+    click_button "Save"
+
+    assert_match(/\AInvalid/, find("#result").text)
+  end
+
+  test "a large sheet from a URL stays usable" do
+    visit sheet_url(url: 1, rows: 400_000, changes: 1)
+
+    assert_selector ".mensa-sheet td[data-row='0'][data-col='0']", wait: 20
+    assert_no_selector ".mensa-sheet[aria-busy='true']"
+    cell(0, 0).click
+    type "Edited", :enter
+    assert_equal "Edited", cell(0, 0).text
+    click_button "Save"
+
+    assert_equal ["1"], result["changed"].keys
+  end
+
   test "submitting sends the edited JSON" do
     visit sheet_url
 

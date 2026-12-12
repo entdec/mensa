@@ -29,9 +29,19 @@ export default class SheetComponentController extends ApplicationController {
         super.connect();
         this.config = JSON.parse(this.configTarget.textContent || "{}");
         this.i18n = this.config.i18n || {};
-        this.model = new SheetModel({
+        // A page restored from Turbo's cache has the grid drawn already
+        this.element
+            .querySelectorAll(
+                ":scope > .mensa-sheet__scroller, :scope > .mensa-sheet__status, :scope > .mensa-sheet__loading, :scope > .mensa-sheet__clipboard, :scope > .mensa-sheet__menu, :scope > .mensa-sheet__error-messages",
+            )
+            .forEach((element) => element.remove());
+        if (this.config.rowsUrl) this.load(this.config.rowsUrl);
+        else this.start(new SheetModel(this.modelOptions({ rows: this.config.rows || [] })), this.config.errors);
+    }
+
+    modelOptions(options) {
+        return {
             columns: this.config.columns || [],
-            rows: this.config.rows || [],
             extraColumns: this.config.extraColumns,
             extraTypes: this.config.extraTypes,
             locale: this.config.locale,
@@ -39,18 +49,57 @@ export default class SheetComponentController extends ApplicationController {
             parse: parseForEditors,
             // Cells not edited (an app's editor not registered, an edit waited for) aren't cleared or pasted into
             locked: (column, row) => this.editors.locked(column, row),
-        });
+            ...options,
+        };
+    }
+
+    // The rows from the url ({rows: [[id, values…]], errors}): the sheet says
+    // it's loading, then is built with them; or says they didn't load, and its
+    // input stays empty, so what is submitted isn't taken for the sheet.
+    async load(url) {
+        this.element.setAttribute("aria-busy", "true");
+        this.loading = this.message(this.i18n.loading || "Loading…", "status");
+        this.fetching = new AbortController();
+        try {
+            const response = await fetch(url, {
+                credentials: "same-origin",
+                headers: { Accept: "application/json" },
+                signal: this.fetching.signal,
+            });
+            if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+            const data = await response.json();
+            if (!Array.isArray(data?.rows)) throw new Error("the rows are missing");
+            this.loading.remove();
+            this.start(SheetModel.fromCompact(this.modelOptions({ columns: this.config.columns || [], rows: data.rows })), data.errors);
+            this.element.removeAttribute("aria-busy");
+            this.element.dispatchEvent(new CustomEvent("mensa:sheet-loaded", { bubbles: true }));
+        } catch (error) {
+            if (error.name === "AbortError") return;
+            console.error(error);
+            this.loading.remove();
+            this.loading = this.message(this.i18n.load_failed || "The rows couldn't be loaded.", "alert");
+            this.element.removeAttribute("aria-busy");
+        }
+    }
+
+    // A message in the sheet's box, in place of the grid.
+    message(text, role) {
+        const element = document.createElement("div");
+        element.className = "mensa-sheet__loading";
+        element.setAttribute("role", role);
+        element.textContent = text;
+        this.element.appendChild(element);
+        return element;
+    }
+
+    // The sheet, drawn and listening, on its model and the app's errors.
+    start(model, errors) {
+        this.model = model;
         this.selection = { anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } };
         this.editors = new SheetEditors(this);
 
-        // A page restored from Turbo's cache has the grid drawn already
-        this.element
-            .querySelectorAll(
-                ":scope > .mensa-sheet__scroller, :scope > .mensa-sheet__status, :scope > .mensa-sheet__clipboard, :scope > .mensa-sheet__menu, :scope > .mensa-sheet__error-messages",
-            )
-            .forEach((element) => element.remove());
         this.structure = new SheetStructure(this);
-        this.errors = this.readErrors(this.config.errors);
+        this.errors = this.readErrors(errors);
         this.renderer = new SheetRenderer(this.element, this.model, {
             i18n: this.i18n,
             label: this.config.label,
@@ -93,6 +142,8 @@ export default class SheetComponentController extends ApplicationController {
     }
 
     disconnect() {
+        this.fetching?.abort();
+        this.loading?.remove();
         this.editors?.disconnect();
         if (this.writeTimer) this.writeInput();
         this.listeners?.forEach(([target, name, listener, capture]) => target.removeEventListener(name, listener, capture));
@@ -166,10 +217,10 @@ export default class SheetComponentController extends ApplicationController {
     writeInput() {
         clearTimeout(this.writeTimer);
         this.writeTimer = null;
-        const document = this.config.submit === "changes"
+        const payload = this.config.submit === "changes"
             ? { columns: this.model.columnsJSON(), ...this.model.changes() }
             : this.model.toJSON();
-        this.inputTarget.value = JSON.stringify(document);
+        this.inputTarget.value = JSON.stringify(payload);
     }
 
     // On the form's submit (capture phase): what's being typed is saved, and

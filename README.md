@@ -615,6 +615,14 @@ the form submits. The options:
 - `rows:` hashes with an `id` and a value per column key, as typed values:
   numbers, ISO dates (`"2026-12-31"`), booleans, a choice's value; not text
   as a locale writes it.
+- `rows_url:` a URL the sheet fetches its rows from instead of having them in
+  the page (not with `rows:`), for sheets of many rows. It answers JSON,
+  `{"rows": [[id, value, …]], "errors": {"row id": {"column key": "message"}}}`:
+  each row an array, its id and then its values in the order of `columns:`
+  (`null` for none), `errors` as for `errors:` (optional). The sheet says it's
+  loading (`aria-busy="true"`) and dispatches a bubbling `mensa:sheet-loaded`
+  when it has drawn the rows. If the request fails the sheet says so and its
+  input stays empty: submitted, `Mensa::Sheet.parse` raises `Invalid`.
 - `extra_columns:` (default false) lets the user add, rename, retype and
   delete columns of their own; `extra_types:` (default `[:text]`) are the
   types they may choose. Known columns can be moved, never deleted, renamed or

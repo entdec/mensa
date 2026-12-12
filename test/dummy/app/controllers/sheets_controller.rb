@@ -8,6 +8,9 @@
 # ?sortable=0 turns off moving and sorting rows and ?rows=10000 fills the sheet
 # with that many rows, ?one_column=1 leaves only the question column, ?no_columns=1
 # none (with ?extra=1, only the user's).
+# ?url=1 loads the rows from sheet/rows.json (compact: [id, values…] and the
+# errors) instead of having them in the page, ?fail=1 makes that a 500, and
+# ?wrong=N makes row N of ?rows=… a "fout" question.
 # ?changes=1 makes the sheet submit only what changed (every row has an id then),
 # read back with Mensa::Sheet.parse_changes and shown as it was read.
 # Saved, the sheet is shown again with the columns and rows parse returned, so
@@ -17,6 +20,18 @@ class SheetsController < ApplicationController
 
   def show
     @rows = given_rows
+  end
+
+  # The rows as a sheet loads them from a URL: arrays in the columns' order
+  # after the row's id, and the errors the rows have.
+  def rows
+    return head :internal_server_error if params[:fail].present?
+
+    rows = given_rows
+    render json: {
+      rows: rows.map { |row| [row["id"], *columns.map { |column| row[column[:key]] }] },
+      errors: errors_for(rows)
+    }
   end
 
   def create
@@ -35,7 +50,7 @@ class SheetsController < ApplicationController
   rescue Mensa::Sheet::Invalid => e
     @rows = given_rows
     @errors = {}
-    @result = e.message
+    @result = "Invalid: #{e.message}"
     render :show
   end
 
@@ -52,7 +67,7 @@ class SheetsController < ApplicationController
   rescue Mensa::Sheet::Invalid => e
     @rows = given_rows
     @errors = {}
-    @result = e.message
+    @result = "Invalid: #{e.message}"
     render :show
   end
 
@@ -110,7 +125,9 @@ class SheetsController < ApplicationController
   def given_rows
     return [] if params[:no_columns].present?
     if params[:rows].present?
-      return (1..params[:rows].to_i).map { |n| {"id" => n.to_s, "question" => "Question #{n}", "price" => n} }
+      return (1..params[:rows].to_i).map do |n|
+        {"id" => n.to_s, "question" => ((n == params[:wrong].to_i) ? "fout" : "Question #{n}"), "price" => n}
+      end
     end
 
     keys = ["id", *columns.map { |column| column[:key] }]

@@ -45,6 +45,8 @@ en:
       clipboard: Clipboard
       invalid: Doesn't fit this column's type
       required: Required
+      loading: "Loading rows…"
+      load_failed: "The rows couldn't be loaded. Reload the page to try again."
     tour:
       ui:
         next: Next

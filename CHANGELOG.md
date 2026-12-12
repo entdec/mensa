@@ -10,6 +10,11 @@
 - The views button is as high as the toolbar's other buttons, padded and
   highlighted on hover as they are.
 
+- `sheet(..., rows_url: "/rows.json")` loads the sheet's rows from a URL, as
+  arrays (`{"rows": [[id, values…]], "errors": {…}}`), so a large sheet's rows
+  aren't in the page. While loading the sheet is `aria-busy`, when done it
+  dispatches `mensa:sheet-loaded`; a sheet whose rows didn't load says so and
+  submits nothing, which `Mensa::Sheet.parse` refuses.
 - `sheet(..., submit: :changes)` submits only what changed (changed rows,
   added rows with the id of the row before them, removed ids, a new order),
   read back with `Mensa::Sheet.parse_changes`, so a large sheet's save sends

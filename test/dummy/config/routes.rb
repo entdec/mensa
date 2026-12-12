@@ -14,6 +14,7 @@ Rails.application.routes.draw do
   resources :users_export_with_password, only: :index
   resources :form_embedded_users, only: %i[index create]
   resource :sheet, only: %i[show create]
+  get "sheet/rows", to: "sheets#rows", as: :sheet_rows
 
   mount Mensa::Engine => "/mensa"
 end

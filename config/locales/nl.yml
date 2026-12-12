@@ -45,6 +45,8 @@ nl:
       clipboard: Klembord
       invalid: Past niet bij het type van deze kolom
       required: Verplicht
+      loading: "Rijen laden…"
+      load_failed: "De rijen konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen."
     tour:
       ui:
         next: Volgende

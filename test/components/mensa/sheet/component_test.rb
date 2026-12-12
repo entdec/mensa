@@ -178,4 +178,27 @@ class SheetComponentTest < ViewComponent::TestCase
     assert_nothing_raised { component(submit: :changes, rows: [{"id" => "1", "question" => "x"}]) }
     assert_nothing_raised { component(submit: :sheet) }
   end
+
+  test "rows_url: puts the url in the config, with no rows, and the input's value empty" do
+    render_inline(Mensa::Sheet::Component.new(columns: COLUMNS, name: "list[sheet]", rows_url: "/sheet/rows.json"))
+
+    assert_equal "/sheet/rows.json", config["rowsUrl"]
+    assert_equal [], config["rows"]
+    assert_equal "", input[:value].to_s
+  end
+
+  test "without rows_url the config has none" do
+    render_inline(component)
+    assert_nil config["rowsUrl"]
+  end
+
+  test "rows_url: with rows: raises" do
+    error = assert_raises(ArgumentError) { component(rows_url: "/rows.json") }
+    assert_match(/rows_url/, error.message)
+  end
+
+  test "rows_url: with submit: :changes leaves the input empty too" do
+    render_inline(Mensa::Sheet::Component.new(columns: COLUMNS, name: "x", rows_url: "/rows.json", submit: :changes))
+    assert_equal "", input[:value].to_s
+  end
 end

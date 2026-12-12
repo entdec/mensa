@@ -8,14 +8,18 @@ module Mensa
       attr_reader :name, :height
 
       def initialize(columns:, form: nil, attribute: nil, name: nil, rows: [], extra_columns: false,
-        extra_types: [:text], sortable: true, errors: {}, height: nil, label: nil, submit: :sheet)
+        extra_types: [:text], sortable: true, errors: {}, height: nil, label: nil, submit: :sheet, rows_url: nil)
         raise ArgumentError, "sheet needs a form and an attribute, or name:" if name.blank? && (form.nil? || attribute.blank?)
         # An extra choice column would have no options
         raise ArgumentError, "an extra column can't be a choice" if extra_types.map(&:to_sym).include?(:choice)
 
         raise ArgumentError, "submit is :sheet or :changes, not #{submit.inspect}" unless %i[sheet changes].include?(submit&.to_sym)
 
+        # The rows come from the url, so they aren't also in the page
+        raise ArgumentError, "rows_url: and rows: are both ways to give the rows, give one" if rows_url.present? && rows.present?
+
         @submit = submit.to_sym
+        @rows_url = rows_url.presence
         @columns = Mensa::Sheet.columns(columns)
         @rows = Array(rows)
         @extra_columns = extra_columns
@@ -35,6 +39,7 @@ module Mensa
         {
           columns: column_hashes,
           rows: initial_rows,
+          rowsUrl: @rows_url,
           extraColumns: @extra_columns ? true : false,
           extraTypes: @extra_types.map(&:to_s),
           sortable: @sortable ? true : false,
@@ -47,7 +52,11 @@ module Mensa
         }.to_json
       end
 
+      # Empty until the rows are loaded: a sheet whose rows didn't load submits
+      # nothing, which the server's parse refuses.
       def value_json
+        return "" if @rows_url
+
         return {columns: column_hashes, changed: {}, added: [], removed: [], order: nil}.to_json if @submit == :changes
 
         {columns: column_hashes, rows: initial_rows}.to_json

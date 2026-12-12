@@ -109,6 +109,16 @@ mensa-sheet {
     @apply px-2;
 }
 
+/* While the rows load, or when they didn't: said in the sheet's box. */
+.mensa-sheet__loading {
+    @apply flex items-center justify-center rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 p-6 text-sm text-gray-600 dark:text-gray-300;
+    height: var(--mensa-sheet-height);
+}
+
+.mensa-sheet__loading[role="alert"] {
+    @apply text-red-700 dark:text-red-300;
+}
+
 .mensa-sheet__status {
     @apply mt-1 text-sm text-amber-700 dark:text-amber-300;
 }
