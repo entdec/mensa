@@ -51,13 +51,42 @@ test("added rows carry the id of the row before them", () => {
   assert.deepEqual(model.changes().changed, {})
 
   model = sheet()
-  model.insertRows(0)
+  const [top] = model.insertRows(0)
+  model.setCells([{ rowId: top, key: "question", text: "Top" }])
   assert.equal(model.changes().added[0].after, null)
 
   model = sheet()
   const [first] = model.insertRows(1)
   const [second] = model.insertRows(2)
+  model.setCells([{ rowId: first, key: "question", text: "1" }, { rowId: second, key: "question", text: "2" }])
   assert.deepEqual(model.changes().added.map((row) => [row.id, row.after]), [[first, "a"], [second, first]])
+})
+
+test("added rows left empty are left out, the next one follows the row before", () => {
+  const model = sheet()
+  const [empty] = model.insertRows(1)
+  const [filled] = model.insertRows(2)
+  model.setCells([{ rowId: filled, key: "question", text: "Filled" }])
+
+  const { added } = model.changes()
+  assert.deepEqual(added.map((row) => [row.id, row.after]), [[filled, "a"]])
+  assert.ok(!added.some((row) => row.id === empty))
+
+  model.setCells([{ rowId: empty, key: "question", text: "Now" }])
+  assert.deepEqual(model.changes().added.map((row) => [row.id, row.after]), [[empty, "a"], [filled, empty]])
+})
+
+test("changes stay right through undo and redo of deletes and moves", () => {
+  const model = sheet()
+  model.setCells([{ rowId: "c", key: "question", text: "New" }])
+  model.deleteRows(["c"])
+  assert.deepEqual(model.changes(), { changed: {}, added: [], removed: ["c"], order: null })
+  model.undo()
+  assert.deepEqual(Object.keys(model.changes().changed), ["c"])
+  assert.deepEqual(model.changes().removed, [])
+  model.redo()
+  assert.deepEqual(model.changes().removed, ["c"])
+  assert.deepEqual(model.changes().changed, {})
 })
 
 test("removed rows are given rows only", () => {
@@ -129,9 +158,21 @@ test("scales to 400,000 rows", () => {
   model.deleteRows(["r7"])
   const deleteTime = performance.now() - start
 
-  console.log(`400,000 rows: 100 setCells ${edits.toFixed(0)} ms, changes() ${changesTime.toFixed(0)} ms, deleteRows ${deleteTime.toFixed(0)} ms`)
   assert.equal(Object.keys(changes.changed).length, 100)
   assert.ok(edits < 5000, `100 setCells took ${edits} ms`)
   assert.ok(changesTime < 100, `changes() took ${changesTime} ms`)
   assert.ok(deleteTime < 200, `deleteRows took ${deleteTime} ms`)
+
+  start = performance.now()
+  const afterDelete = model.changes()
+  const afterDeleteTime = performance.now() - start
+  assert.deepEqual(afterDelete.removed, ["r7"])
+  assert.ok(afterDeleteTime < 100, `changes() after deleteRows took ${afterDeleteTime} ms`)
+
+  model.moveRows(["r500"], 10)
+  start = performance.now()
+  const afterMove = model.changes()
+  const afterMoveTime = performance.now() - start
+  assert.equal(afterMove.order.length, 399999)
+  assert.ok(afterMoveTime < 100, `changes() after moveRows took ${afterMoveTime} ms`)
 })

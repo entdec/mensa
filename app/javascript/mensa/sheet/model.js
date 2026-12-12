@@ -77,6 +77,8 @@ export class SheetModel {
     // changes() compares with.
     this._given = new Set()
     this._originals = new Map()
+    // Ids of given rows deleted now, kept by deleteRows and its undo.
+    this._removed = new Set()
     for (const given of rows) {
       const row = { ...given }
       // Row ids are strings: an id given as a number is kept as its string.
@@ -284,8 +286,14 @@ export class SheetModel {
     const removed = indexes.map((index) => ({ index, row: this._rows[index] }))
     this._execute({
       movesRows: true,
-      apply: () => { for (let i = removed.length - 1; i >= 0; i--) this._rows.splice(removed[i].index, 1) },
-      revert: () => { for (const { index, row } of removed) this._rows.splice(index, 0, row) }
+      apply: () => {
+        for (let i = removed.length - 1; i >= 0; i--) this._rows.splice(removed[i].index, 1)
+        for (const { row } of removed) if (this._given.has(row.id)) this._removed.add(row.id)
+      },
+      revert: () => {
+        for (const { index, row } of removed) this._rows.splice(index, 0, row)
+        for (const { row } of removed) this._removed.delete(row.id)
+      }
     })
   }
 
@@ -467,30 +475,37 @@ export class SheetModel {
   // ids in their new order when they were moved (else null). Rows added and deleted again are in neither.
   changes () {
     const changed = {}
-    for (const [id, original] of this._originals) {
-      const row = this._rows[this.rowIndex(id)]
-      if (row && this._columns.some((column) => !sameValue(row[column.key], original[column.key]))) {
-        changed[id] = this._rowJSON(row)
+    const added = []
+    const order = []
+    // Rows are walked once: no index is built, and rows are compared where they stand.
+    let before = null
+    for (const row of this._rows) {
+      const original = this._originals.get(row.id)
+      if (original) {
+        order.push(row.id)
+        if (this._columns.some((column) => !sameValue(row[column.key], original[column.key]))) {
+          changed[row.id] = this._rowJSON(row)
+        }
+        before = row.id
+      } else if (this._given.has(row.id)) {
+        order.push(row.id)
+        before = row.id
+      } else if (this._columns.some((column) => !isEmpty(row[column.key]))) {
+        added.push({ ...this._rowJSON(row), after: before })
+        before = row.id
       }
     }
 
-    const added = []
-    const order = []
-    for (let i = 0; i < this._rows.length; i++) {
-      const row = this._rows[i]
-      if (this._given.has(row.id)) order.push(row.id)
-      else added.push({ ...this._rowJSON(row), after: i === 0 ? null : this._rows[i - 1].id })
+    // Moved when the rows here aren't the given rows (less the removed) in their given order.
+    const given = this._givenOrder
+    const gone = this._removed
+    let moved = false
+    let i = 0
+    for (let j = 0; j < order.length && !moved; j++, i++) {
+      while (i < given.length && given[i] !== order[j] && gone.has(given[i])) i++
+      if (given[i] !== order[j]) moved = true
     }
-
-    // The given rows still here, in their original order, to compare the current order with.
-    let removed = []
-    let kept = this._givenOrder
-    if (order.length < kept.length) {
-      removed = kept.filter((id) => this.rowIndex(id) < 0)
-      const gone = new Set(removed)
-      kept = kept.filter((id) => !gone.has(id))
-    }
-    const moved = order.some((id, index) => id !== kept[index])
+    const removed = gone.size === 0 ? [] : given.filter((id) => gone.has(id))
     return { changed, added, removed, order: moved ? order : null }
   }
 
