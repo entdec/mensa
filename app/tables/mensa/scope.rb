@@ -170,7 +170,35 @@ module Mensa
     def pagy_object
       return if @pagy_details && @records
 
-      @pagy_details, @records = selected_scope.is_a?(Array) ? pagy(:offset, ordered_scope, anchor_string: 'data-turbo-frame="_self"') : pagy(:offset, selected_scope, anchor_string: 'data-turbo-frame="_self"')
+      collection = selected_scope.is_a?(Array) ? ordered_scope : selected_scope
+      @pagy_details, @records = if counted? || !collection.is_a?(ActiveRecord::Relation)
+        pagy(:offset, collection, count: timed_count(collection), anchor_string: 'data-turbo-frame="_self"')
+      else
+        # One row more than a page says whether there's a next one
+        pagy(:countless, collection, anchor_string: 'data-turbo-frame="_self"')
+      end
+    end
+
+    # Tables whose count was slow, each logged once
+    SLOW_COUNTS = Concurrent::Set.new
+
+    # Counts as Pagy does (a grouped relation's count is a hash, of its
+    # groups), and logs a table that's slow to count
+    def timed_count(collection)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      count = collection.is_a?(Array) ? collection.size : collection.count(:all)
+      count = count.size if count.is_a?(Hash)
+      seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+      threshold = Mensa.config.slow_count
+      if threshold && seconds >= threshold && SLOW_COUNTS.add?(self.class.name)
+        Mensa.config.logger&.warn(
+          "Mensa: counting the rows of #{self.class.name} took #{seconds.round(2)} s " \
+          "(Mensa.config.slow_count is #{threshold} s). With `count false` in its definition its pages " \
+          "aren't counted: no total, a next page while there are more rows. Logged once per table."
+        )
+      end
+      count
     end
 
     # Effective ordering for SQL: when the request includes any order[] params

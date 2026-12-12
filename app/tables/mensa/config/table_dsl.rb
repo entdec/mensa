@@ -72,6 +72,11 @@ module Mensa::Config
     option :link
 
     option :exportable, default: true
+
+    # Whether its rows are counted for its pages, `count false` pages without:
+    # no total, a next page while there are more rows (Mensa.config.slow_count
+    # says in the log which tables are slow to count)
+    option :count, default: true
     option :export_with_password, default: false
 
     # Default sort order {column: direction, column: direction}

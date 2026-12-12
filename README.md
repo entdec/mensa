@@ -601,6 +601,29 @@ In a tree, `Row#children?` only says whether a row has children shown, so a
 filter can hide them; that's not enough to know whether one may be deleted.
 The dummy app's `AccountsTable` does this.
 
+Each page counts the rows the table shows, for its total and its last page.
+On a large or much joined table counting can take longer than the page
+itself. A table that doesn't need its total doesn't count:
+
+```ruby
+class EventsTable < Mensa::Base
+  model Event
+  count false
+end
+```
+
+Its pages show "1-20" without "of 1,234,567", and a next page while there
+are more rows: a page fetches one row more than it shows. Batch actions then
+work on the rows selected, not on all rows matching. Mensa logs a table whose
+count takes `Mensa.config.slow_count` seconds or more (0.5 by default, `nil`
+logs none), once per table, as one to give `count false`:
+
+```
+Mensa: counting the rows of EventsTable took 1.84 s (Mensa.config.slow_count is 0.5 s). With `count false` in its definition its pages aren't counted: no total, a next page while there are more rows. Logged once per table.
+```
+
+A tree pages by whole branches and always counts them.
+
 ## Sheets
 
 A sheet is a spreadsheet-like editor that is a form field: the user edits rows

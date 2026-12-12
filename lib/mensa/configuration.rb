@@ -176,6 +176,9 @@ module Mensa
     option :verifier_context, default: nil
     # Mensa::Verifier warns about queries that take this many seconds or more
     option :verifier_slow_query, default: 1.0
+    # A table whose rows take this many seconds or more to count is logged,
+    # once, as one to page without counting (`count false`). nil logs none.
+    option :slow_count, default: 0.5
 
     def initialize
       set_defaults!

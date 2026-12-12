@@ -300,6 +300,11 @@ module Mensa
       config[:turbo_frame_id]
     end
 
+    # Whether its rows are counted for its pages (`count false` doesn't)
+    def counted?
+      config[:count] != false
+    end
+
     # The SQL that differs between databases, for the database of its model
     def adapter
       @adapter ||= Mensa::Adapters.for(model.respond_to?(:connection) ? model.connection : nil)

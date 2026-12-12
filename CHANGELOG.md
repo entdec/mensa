@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `count false` in a table's definition pages it without counting its rows:
+  no total, a next page while there are more. Mensa logs a table whose count
+  takes `Mensa.config.slow_count` seconds (0.5 by default) or more, once, as
+  one to give it.
 - The dummy app's accounts know whether they have sub-accounts with their
   rows, rather than asking for each row, and the README says how.
 

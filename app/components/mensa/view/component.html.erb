@@ -76,7 +76,11 @@
 
   <% if table.pagy_details&.count != 0 && table.pagy_details&.last > 1 %>
     <div class="paging">
-      <span><%= t("mensa.paging.info", model: model_name_plural, from: table.pagy_details.from, to: table.pagy_details.to, count: table.pagy_details.count) %></span>
+      <% if table.pagy_details.count %>
+        <span><%= t("mensa.paging.info", model: model_name_plural, from: table.pagy_details.from, to: table.pagy_details.to, count: table.pagy_details.count) %></span>
+      <% else %>
+        <span><%= t("mensa.paging.info_uncounted", model: model_name_plural, from: table.pagy_details.from, to: table.pagy_details.to) %></span>
+      <% end %>
       <%== table.pagy_details.series_nav(anchor_string: 'data-turbo-frame="_self"') %>
     </div>
   <% end %>

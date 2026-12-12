@@ -205,6 +205,7 @@ nl:
       not_saved: Dit kon niet worden opgeslagen
     paging:
       info: "%{model} %{from}-%{to} van %{count} weergeven"
+      info_uncounted: "%{model} %{from}-%{to} weergeven"
     empty_state:
       title: Geen %{model} gevonden
       subtitle: Probeer de filters of zoektermen voor deze weergave te wijzigen
