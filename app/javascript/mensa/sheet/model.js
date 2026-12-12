@@ -91,6 +91,8 @@ export class SheetModel {
     this._undo = []
     this._redo = []
     this._listeners = []
+    // Bumped whenever rows are added, removed or reordered (not on cell edits), for what keeps rows by index.
+    this._rowsVersion = 0
     this._invalidate()
   }
 
@@ -111,6 +113,7 @@ export class SheetModel {
   get rows () { return this._rows }
   get canUndo () { return this._undo.length > 0 }
   get canRedo () { return this._redo.length > 0 }
+  get rowsVersion () { return this._rowsVersion }
 
   rowIndex (rowId) {
     if (!this._rowIndexes) this._rowIndexes = new Map(this._rows.map((row, index) => [row.id, index]))
@@ -143,8 +146,8 @@ export class SheetModel {
 
   // Each change is {rowId, key, text} (parsed for the column) or {rowId, key, value} (kept as given, an
   // editor's value). Readonly and locked cells, unknown rows and keys are skipped. Changes with rowId null go
-  // into one new row at the end, added only when one of them has a value.
-  setCells (changes) {
+  // into one new row, added only when one of them has a value: at the end, or before the row at addAt.
+  setCells (changes, { addAt } = {}) {
     const newRow = { id: this._newId() }
     const edits = new Edits()
 
@@ -166,19 +169,21 @@ export class SheetModel {
 
     const addedRows = edits.hasValueIn(newRow) ? [newRow] : []
     edits.drop(newRow, addedRows.length === 0)
-    this._change({ addedRows, edits })
+    this._change({ addedRows, edits, at: addAt })
   }
 
-  // Empties the editable cells of a range {top, left, bottom, right}.
-  clear (range) {
+  // Empties the editable cells of a range {top, left, bottom, right}. Its rows are counted in rows, when given:
+  // the rows shown, {length, modelIndex(index)} (a SheetView), else the model's.
+  clear (range, { rows } = {}) {
     const edits = new Edits()
-    const bottom = Math.min(range.bottom, this._rows.length - 1)
+    const bottom = Math.min(range.bottom, (rows ? rows.length : this._rows.length) - 1)
     const right = Math.min(range.right, this._columns.length - 1)
 
     for (let r = Math.max(range.top, 0); r <= bottom; r++) {
+      const row = this._rowAt(r, rows)
       for (let c = Math.max(range.left, 0); c <= right; c++) {
         const column = this._columns[c]
-        if (!this._locked(column, this._rows[r])) edits.set(this._rows[r], column.key, undefined)
+        if (!this._locked(column, row)) edits.set(row, column.key, undefined)
       }
     }
     this._change({ edits })
@@ -187,8 +192,9 @@ export class SheetModel {
   // Pastes a grid of texts from {row, col}, or into a range {top, left, bottom, right}: one value fills the
   // range. The row may be the one below the last. Rows are added past the last, columns past the last when
   // extra columns are allowed. Returns the number of values that couldn't be pasted (into a readonly column,
-  // past the last column, or refused by the parse option).
-  paste (at, grid) {
+  // past the last column, or refused by the parse option). With rows (as for clear) the range's rows are the
+  // rows shown, and rows are added after the last of them.
+  paste (at, grid, { rows } = {}) {
     const range = "top" in at ? at : { top: at.row, left: at.col, bottom: at.row, right: at.col }
     // A fill passes over readonly cells without counting them: only a pasted grid's values are skipped.
     const fill = grid.length === 1 && grid[0].length === 1 && (range.bottom > range.top || range.right > range.left)
@@ -230,7 +236,7 @@ export class SheetModel {
     // adds no row
     const reads = grid.map((cells, i) => cells.map((text, j) => {
       if (!targets[j]) return null
-      const row = this._rows[range.top + i]
+      const row = this._rowAt(range.top + i, rows)
       const read = row && this._locked(targets[j], row) ? null : this._read(targets[j], text)
       if (!read && !fill && !isEmpty(text)) skipped++
       return read
@@ -242,8 +248,7 @@ export class SheetModel {
     const ids = new Set()
     const edits = new Edits()
     for (let i = 0; i < grid.length; i++) {
-      const index = range.top + i
-      let row = this._rows[index]
+      let row = this._rowAt(range.top + i, rows)
       if (!row) {
         if (i > lastRow) break
         row = { id: this._newId(ids) }
@@ -254,7 +259,9 @@ export class SheetModel {
       reads[i].forEach((read, j) => { if (read) edits.set(row, targets[j].key, read.value) })
     }
 
-    this._change({ addedColumns, addedRows, edits })
+    const shown = rows ? rows.length : this._rows.length
+    const addAt = shown === 0 ? this._rows.length : rows ? rows.modelIndex(shown - 1) + 1 : this._rows.length
+    this._change({ addedColumns, addedRows, edits, at: addAt })
     return { skipped }
   }
 
@@ -542,20 +549,28 @@ export class SheetModel {
     return { value: this._parse(column, text) }
   }
 
-  // Applies prepared cell edits, with rows added at the end and columns added at their index.
-  _change ({ addedColumns = [], addedRows = [], edits }) {
+  // The row at an index of rows (the rows shown), else of the model's; undefined past the last.
+  _rowAt (index, rows) {
+    if (!rows) return this._rows[index]
+    return index < rows.length ? this._rows[rows.modelIndex(index)] : undefined
+  }
+
+  // Applies prepared cell edits, with rows added before the row at at (default: at the end) and columns added
+  // at their index.
+  _change ({ addedColumns = [], addedRows = [], edits, at }) {
     if (addedColumns.length === 0 && addedRows.length === 0 && edits.isEmpty()) return
 
+    const index = at === undefined ? this._rows.length : clamp(at, 0, this._rows.length)
     this._execute({
       movesRows: addedRows.length > 0,
       apply: () => {
         for (const { column, index } of addedColumns) this._columns.splice(index, 0, column)
-        for (const row of addedRows) this._rows.push(row)
+        insertAll(this._rows, index, addedRows)
         edits.apply(this)
       },
       revert: () => {
         edits.revert(this)
-        this._rows.splice(this._rows.length - addedRows.length, addedRows.length)
+        this._rows.splice(index, addedRows.length)
         for (let i = addedColumns.length - 1; i >= 0; i--) this._columns.splice(addedColumns[i].index, 1)
       }
     })
@@ -579,7 +594,10 @@ export class SheetModel {
   // The row index is kept across cell edits: only a command that adds, removes or reorders rows (movesRows)
   // has it built again, which takes a while at many rows.
   _changed (command) {
-    if (command.movesRows) this._rowIndexes = null
+    if (command.movesRows) {
+      this._rowIndexes = null
+      this._rowsVersion++
+    }
     this._columnIndexes = null
     for (const listener of this._listeners) listener()
   }
@@ -646,6 +664,15 @@ function collatorFor (locale) {
   } catch {
     return new Intl.Collator("en")
   }
+}
+
+// Inserts items before index, in chunks: a spread of very many arguments overflows the stack.
+function insertAll (array, index, items) {
+  if (index === array.length) {
+    for (const item of items) array.push(item)
+    return
+  }
+  for (let i = 0; i < items.length; i += 10000) array.splice(index + i, 0, ...items.slice(i, i + 10000))
 }
 
 function clamp (value, min, max) {
