@@ -41,7 +41,8 @@ mensa-sheet {
     @apply z-[15];
 }
 
-.mensa-sheet__cell.mensa-sheet__frozen {
+/* :where, so the cells' tints (in a range, invalid, error) are the more specific and show. */
+:where(.mensa-sheet__cell.mensa-sheet__frozen) {
     @apply sticky z-[3] bg-white dark:bg-gray-800;
 }
 

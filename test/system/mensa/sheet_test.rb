@@ -223,6 +223,25 @@ class SheetTest < ApplicationSystemTestCase
     assert_equal 0, page.evaluate_script("document.querySelector('.mensa-sheet__scroller').scrollLeft")
   end
 
+  test "a frozen cell shows its range, invalid and error tints" do
+    visit sheet_url(frozen: 1, url: 1, rows: 3, wrong: 2)
+    plain = background(0, 0)
+
+    assert_not_equal "rgba(0, 0, 0, 0)", plain
+    assert_not_equal plain, background(1, 0), "the error tint shows on the frozen cell"
+
+    cell(0, 0).click
+    cell(2, 1).click(:shift)
+    assert_selector ".mensa-sheet td.mensa-sheet__cell--in-range[data-row='2'][data-col='0']"
+    assert_not_equal plain, background(2, 0), "the range shows on the frozen cell"
+
+    visit sheet_url(frozen: 2, rows: 3)
+    cell(0, 1).click
+    type "word", :enter
+    assert_selector ".mensa-sheet td.mensa-sheet__cell--invalid[data-row='0'][data-col='1']"
+    assert_not_equal background(1, 1), background(0, 1), "the invalid tint shows on the frozen cell"
+  end
+
   test "the menu doesn't move a column into or out of the frozen ones" do
     visit sheet_url(frozen: 1, extra: 1)
 
@@ -1205,6 +1224,10 @@ class SheetTest < ApplicationSystemTestCase
 
   def header_width(col)
     evaluate_script("document.querySelector(\".mensa-sheet th[data-col='#{col}']\").getBoundingClientRect().width")
+  end
+
+  def background(row, col)
+    evaluate_script("getComputedStyle(document.querySelector(\".mensa-sheet td[data-row='#{row}'][data-col='#{col}']\")).backgroundColor")
   end
 
   def narrow_window

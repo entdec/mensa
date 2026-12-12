@@ -86,8 +86,11 @@ export default class SheetComponentController extends ApplicationController {
         }
         // Not in the try: a fault in building the sheet isn't the rows not loading
         this.loading.remove();
-        this.start(SheetModel.fromCompact(this.modelOptions({ columns: this.config.columns || [], rows: data.rows })), data.errors);
-        this.element.removeAttribute("aria-busy");
+        try {
+            this.start(SheetModel.fromCompact(this.modelOptions({ columns: this.config.columns || [], rows: data.rows })), data.errors);
+        } finally {
+            this.element.removeAttribute("aria-busy");
+        }
         this.element.dispatchEvent(new CustomEvent("mensa:sheet-loaded", { bubbles: true }));
     }
 
