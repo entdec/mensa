@@ -197,6 +197,14 @@ class SheetComponentTest < ViewComponent::TestCase
     assert_match(/rows_url/, error.message)
   end
 
+  test "rows_url: with errors: raises, the errors come with the rows" do
+    error = assert_raises(ArgumentError) do
+      Mensa::Sheet::Component.new(columns: COLUMNS, name: "x", rows_url: "/rows.json", errors: {"1" => {"question" => "Wrong"}})
+    end
+    assert_match(/rows_url/, error.message)
+    assert_nothing_raised { Mensa::Sheet::Component.new(columns: COLUMNS, name: "x", rows_url: "/rows.json", errors: {}) }
+  end
+
   test "rows_url: with submit: :changes leaves the input empty too" do
     render_inline(Mensa::Sheet::Component.new(columns: COLUMNS, name: "x", rows_url: "/rows.json", submit: :changes))
     assert_equal "", input[:value].to_s

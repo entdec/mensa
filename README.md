@@ -616,14 +616,16 @@ the form submits. The options:
   numbers, ISO dates (`"2026-12-31"`), booleans, a choice's value; not text
   as a locale writes it.
 - `rows_url:` a URL the sheet fetches its rows from instead of having them in
-  the page (not with `rows:`), for sheets of many rows. It answers JSON,
+  the page, for sheets of many rows. It answers JSON,
   `{"rows": [[id, value, …]], "errors": {"row id": {"column key": "message"}}}`:
   each row an array, its id and then its values in the order of `columns:`
-  (`null` for none), `errors` as for `errors:` (optional; with `rows_url:` the
-  `errors:` option isn't used, the errors come with the response). The sheet says it's
-  loading (`aria-busy="true"`) and dispatches a bubbling `mensa:sheet-loaded`
-  when it has drawn the rows. If the request fails the sheet says so and its
-  input stays empty: submitted, `Mensa::Sheet.parse` raises `Invalid`.
+  (`null` for none), `errors` as for `errors:` (optional). The errors come
+  with the rows: `rows_url:` with `rows:` or `errors:` raises
+  `ArgumentError`. The sheet says it's loading (`aria-busy="true"`) and
+  dispatches a bubbling `mensa:sheet-loaded` when it has drawn the rows. If
+  the request fails, or a row doesn't have one value per column after its id,
+  the sheet says the rows couldn't be loaded and its input stays empty:
+  submitted, `Mensa::Sheet.parse` raises `Invalid`.
 - `frozen: true` on a column keeps it in view, right of the row numbers,
   while the sheet scrolls sideways. Frozen columns are the first ones:
   `columns:` with a frozen column after an unfrozen one raises
@@ -746,6 +748,10 @@ columns `parse` returned. A declared extra column may be renamed, retyped
 - The input is written when the form's `submit` event fires, so use
   `form.requestSubmit()`: a programmatic `form.submit()` fires no event and
   may miss the last 150 ms of edits.
+- `element.flush()` does what the submit does, for a page that reads the
+  input (or sends the form) itself: a cell being edited is saved, and the
+  input is written now. Before the rows of `rows_url:` are there it does
+  nothing: the input stays empty.
 - A page restored from Turbo's cache rebuilds the sheet from the server's
   data, not from what was edited.
 

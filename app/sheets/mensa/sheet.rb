@@ -18,9 +18,16 @@ module Mensa
     # An extra column's key, as the browser makes it from its label.
     EXTRA_KEY = /\A[a-z0-9][a-z0-9_]*\z/
 
-    # Columns from hashes (or columns, kept as they are). Frozen ones come first.
+    # Columns from hashes (or columns, kept as they are). Frozen ones come first. A column's own
+    # hash (Column#to_h, as the browser takes it, its class as className) gives it back.
     def self.columns(definitions)
-      columns = definitions.map { |definition| definition.is_a?(Column) ? definition : Column.new(**definition.to_h.symbolize_keys) }
+      columns = definitions.map do |definition|
+        next definition if definition.is_a?(Column)
+
+        attributes = definition.to_h.symbolize_keys
+        attributes[:class_name] = attributes.delete(:className) if attributes.key?(:className)
+        Column.new(**attributes)
+      end
       raise ArgumentError, "frozen columns come first" if columns.drop_while(&:frozen).any?(&:frozen)
 
       columns

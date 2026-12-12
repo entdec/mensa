@@ -2,23 +2,57 @@
 
 ## Unreleased
 
+- `sheet(form, :attribute, columns: …, rows: …)`: a spreadsheet-like form
+  field. Cells are edited by their type (text, long text, number, date,
+  choice, yes/no, or an editor of your own with `registerSheetEditor`),
+  with the keyboard, copy, cut and paste from Excel, undo and redo, ranges,
+  row and column menus, dragging and sorting rows, and extra columns when
+  allowed (`extra_columns:`; with no known columns the sheet starts with
+  one of the user's).
+- An editor of your own registered with `typing: true` starts on a character
+  typed in a selected cell: its `edit(value, cell, typed)` gets the character.
+- The form submits the whole sheet as JSON, read back on the server with
+  `Mensa::Sheet.parse`; a value that doesn't fit its type is kept as typed
+  and marked. The app's `errors:` mark cells and rows; a row with an error
+  (a cell's or a `_row` one) is tinted red across, frozen columns too, until
+  its errors clear. Formulas aren't supported yet.
+- `sheet(..., submit: :changes)` submits only what changed (changed rows,
+  added rows with the id of the row before them, removed ids, a new order),
+  read back with `Mensa::Sheet.parse_changes`, so a large sheet's save sends
+  what was edited. Rows need ids then.
+- `sheet(..., rows_url: "/rows.json")` loads the sheet's rows from a URL, as
+  arrays (`{"rows": [[id, values…]], "errors": {…}}`), so a large sheet's rows
+  aren't in the page. While loading the sheet is `aria-busy`, when done it
+  dispatches `mensa:sheet-loaded`. A sheet whose rows didn't load, or came
+  with a row that hasn't one value per column, says so and submits nothing,
+  which `Mensa::Sheet.parse` refuses. `rows_url:` with `rows:` or `errors:`
+  raises `ArgumentError`: the errors come with the rows.
+- A sheet stays quick at 400,000 rows: editing (also with an error on every
+  row), deleting many rows or a column and their undo, and what's submitted.
+- `element.flush()` saves a cell being edited and writes the sheet's input
+  now, as the form's submit does, for a page that reads the input or sends
+  the form itself.
+- A sheet's first columns can be frozen (`frozen: true` in `columns:`): they
+  stay in view while the sheet scrolls sideways, and the column menu doesn't
+  move or insert a column into or out of them. Frozen columns come first, or
+  `Mensa::Sheet.columns` raises `ArgumentError`.
 - A sheet's columns take a hint (`hint:`, the header's title) and a class
   (`class_name:`, on the header and every cell), settable from the page with
   `element.setColumn(key, {hint, className})`, and the sheet tells the page
   when its columns change (a bubbling `mensa:sheet-columns`, once drawn and
   after every added, renamed, retyped, moved or deleted column, undo and redo
-  included). Hint and class aren't submitted.
-- A filter changed from the page while a cell is being edited saves the edit
-  into its own row first, and a deleted column's filter goes with it.
+  included); `element.columns()` returns them at any time. Hint and class
+  aren't submitted. A column's `to_h` gives it back through
+  `Mensa::Sheet.columns`.
 - A sheet filters its rows: by a column's values ("Filter…" in its menu, the
   values as shown with a search field over them) and to the rows with errors
   (above the sheet while a row has one; `filter_errors: true`, or
   `element.filterErrors(on)` from the page). A filtered column's header has a
   mark; "Clear filters" shows every row. While filtered, editing, copying,
   pasting and deleting act on the rows shown, added rows go after the last
-  shown, and undo works across filtering. Filters aren't submitted.
-- A sheet's row with an error (a cell's or a `_row` one) is tinted red across,
-  frozen columns too, until its errors clear.
+  shown, and undo works across filtering. A filter changed from the page
+  while a cell is being edited saves the edit into its own row first, and a
+  deleted column's filter goes with it. Filters aren't submitted.
 - Menus' items (columns, group by, views, save, a sheet's menu) are rounded and
   inset from the menu's edge, as the filter menu's; the views button's hover is
   rounded too.
@@ -26,34 +60,6 @@
   0.5rem, items 0.5rem high padding.
 - The views button is as high as the toolbar's other buttons, padded and
   highlighted on hover as they are.
-
-- A sheet's first columns can be frozen (`frozen: true` in `columns:`): they
-  stay in view while the sheet scrolls sideways, and the column menu doesn't
-  move or insert a column into or out of them. Frozen columns come first, or
-  `Mensa::Sheet.columns` raises `ArgumentError`.
-- `sheet(..., rows_url: "/rows.json")` loads the sheet's rows from a URL, as
-  arrays (`{"rows": [[id, values…]], "errors": {…}}`), so a large sheet's rows
-  aren't in the page. While loading the sheet is `aria-busy`, when done it
-  dispatches `mensa:sheet-loaded`; a sheet whose rows didn't load says so and
-  submits nothing, which `Mensa::Sheet.parse` refuses.
-- `sheet(..., submit: :changes)` submits only what changed (changed rows,
-  added rows with the id of the row before them, removed ids, a new order),
-  read back with `Mensa::Sheet.parse_changes`, so a large sheet's save sends
-  what was edited. Rows need ids then.
-- `sheet(form, :attribute, columns: …, rows: …)`: a spreadsheet-like form
-  field. Cells are edited by their type (text, long text, number, date,
-  choice, yes/no, or an editor of your own with `registerSheetEditor`),
-  with the keyboard, copy, cut and paste from Excel, undo and redo, ranges,
-  row and column menus, dragging and sorting rows, and extra columns when
-  allowed (`extra_columns:`; with no known columns the sheet starts with
-  one of the user's). Ten thousand rows stay responsive.
-- The form submits the whole sheet as JSON, read back on the server with
-  `Mensa::Sheet.parse`; a value that doesn't fit its type is kept as typed
-  and marked. The app's `errors:` mark cells and rows. Formulas aren't
-  supported yet.
-- An editor of your own registered with `typing: true` starts on a character
-  typed in a selected cell: its `edit(value, cell, typed)` gets the character.
-
 - A saved view without an owner (`user_id` nil), shown to everyone, has no
   menu: nobody can rename or delete it, as the views controller only finds the
   user's own, so it's shown as the table's own views are.

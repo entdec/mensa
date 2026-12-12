@@ -9,8 +9,9 @@
 # with that many rows, ?one_column=1 leaves only the question column, ?no_columns=1
 # none (with ?extra=1, only the user's).
 # ?url=1 loads the rows from sheet/rows.json (compact: [id, values…] and the
-# errors) instead of having them in the page, ?fail=1 makes that a 500, and
-# ?wrong=N makes row N of ?rows=… a "fout" question.
+# errors) instead of having them in the page, ?fail=1 makes that a 500,
+# ?wrong=N makes row N of ?rows=… a "fout" question (?wrong=all every row), and
+# ?short=N sends row N one value short.
 # ?changes=1 makes the sheet submit only what changed (every row has an id then),
 # read back with Mensa::Sheet.parse_changes and shown as it was read.
 # ?frozen=1 freezes the question column, ?frozen=2 the price column too.
@@ -32,7 +33,10 @@ class SheetsController < ApplicationController
 
     rows = given_rows
     render json: {
-      rows: rows.map { |row| [row["id"], *columns.map { |column| row[column[:key]] }] },
+      rows: rows.map.with_index(1) do |row, number|
+        values = [row["id"], *columns.map { |column| row[column[:key]] }]
+        (number == params[:short].to_i) ? values[0...-1] : values
+      end,
       errors: errors_for(rows)
     }
   end
@@ -131,7 +135,7 @@ class SheetsController < ApplicationController
     return [] if params[:no_columns].present?
     if params[:rows].present?
       return (1..params[:rows].to_i).map do |n|
-        {"id" => n.to_s, "question" => ((n == params[:wrong].to_i) ? "fout" : "Question #{n}"), "price" => n}
+        {"id" => n.to_s, "question" => ((params[:wrong] == "all" || n == params[:wrong].to_i) ? "fout" : "Question #{n}"), "price" => n}
       end
     end
 

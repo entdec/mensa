@@ -141,6 +141,60 @@ test("fromCompact reads rows as arrays", () => {
   assert.deepEqual(model.changes(), { changed: {}, added: [], removed: [], order: null })
 })
 
+test("fromCompact refuses a row whose length isn't the columns' and its id", () => {
+  assert.throws(() => SheetModel.fromCompact({ columns: COLUMNS, rows: [["a", "One", 3, "X1"], ["b", "Two", 1]] }), /row 2/)
+  assert.throws(() => SheetModel.fromCompact({ columns: COLUMNS, rows: [["a", "One", 3, "X1", "extra"]] }), /row 1/)
+  assert.throws(() => SheetModel.fromCompact({ columns: COLUMNS, rows: [{ id: "a" }] }), /row 1/)
+})
+
+function large (count = 400000) {
+  const columns = Array.from({ length: 11 }, (_, i) => ({ key: `c${i}`, label: `C${i}`, type: "text", extra: i > 0 }))
+  const rows = Array.from({ length: count }, (_, r) => [`r${r}`, ...columns.map((_, c) => `v${r}-${c}`)])
+  return SheetModel.fromCompact({ columns, rows, extraColumns: true })
+}
+
+test("at 400,000 rows a column is deleted and undone quickly, and changes nothing", (t) => {
+  const model = large()
+
+  let start = performance.now()
+  model.deleteColumn("c3")
+  const deleteTime = performance.now() - start
+  start = performance.now()
+  const changes = model.changes()
+  const changesTime = performance.now() - start
+  start = performance.now()
+  model.undo()
+  const undoTime = performance.now() - start
+
+  t.diagnostic(`400k: deleteColumn ${deleteTime.toFixed(1)} ms, changes() ${changesTime.toFixed(1)} ms, undo ${undoTime.toFixed(1)} ms`)
+  assert.deepEqual(changes, { changed: {}, added: [], removed: [], order: null })
+  assert.ok(changesTime < 100, `changes() after deleteColumn took ${changesTime} ms`)
+  assert.ok(deleteTime < 100, `deleteColumn took ${deleteTime} ms`)
+  assert.equal(model.toJSON().rows[123456].c3, "v123456-3")
+  assert.deepEqual(model.changes().changed, {})
+})
+
+test("at 400,000 rows deleting 200,000 and undoing each take under a second", (t) => {
+  const model = large()
+  const ids = model.rows.filter((_, index) => index % 2 === 1).map((row) => row.id)
+
+  let start = performance.now()
+  model.deleteRows(ids)
+  const deleteTime = performance.now() - start
+  assert.equal(model.rows.length, 200000)
+  assert.equal(model.rows[1].id, "r2")
+
+  start = performance.now()
+  model.undo()
+  const undoTime = performance.now() - start
+
+  t.diagnostic(`400k: deleteRows of 200,000 ${deleteTime.toFixed(1)} ms, undo ${undoTime.toFixed(1)} ms`)
+  assert.equal(model.rows.length, 400000)
+  assert.ok(model.rows.every((row, index) => row.id === `r${index}`))
+  assert.ok(deleteTime < 1000, `deleteRows took ${deleteTime} ms`)
+  assert.ok(undoTime < 1000, `undo took ${undoTime} ms`)
+})
+
 test("scales to 400,000 rows", () => {
   const columns = Array.from({ length: 11 }, (_, i) => ({ key: `c${i}`, label: `C${i}`, type: "text" }))
   const rows = Array.from({ length: 400000 }, (_, r) => [`r${r}`, ...columns.map((_, c) => `v${r}-${c}`)])

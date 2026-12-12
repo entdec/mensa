@@ -8,7 +8,8 @@ import { SheetEditors, parseForEditors, valueText } from "mensa/components/sheet
 
 // A sheet: its model made from the config, drawn by the renderer, a selected
 // cell moved and edited as in tables, and the form's hidden input written
-// after every change (settled) and when the form is submitted.
+// after every change (settled), when the form is submitted and when the page
+// calls element.flush().
 //
 // The selection is {anchor, focus}, each {row, col}: display indexes, of the
 // rows the view shows (mensa/sheet/view; the empty row below the last being
@@ -61,6 +62,11 @@ export default class SheetComponentController extends ApplicationController {
         this.element.setColumn = (key, attributes) => this.setColumn(key, attributes);
         // The columns as mensa:sheet-columns has them, to read once a listener is attached
         this.element.columns = () => this.columnsJSON();
+        // What's typed in an open cell saved, and the input written now, as when the form is submitted: for a page
+        // that reads the input (or sends the form) itself. Nothing to write before the rows are there.
+        this.element.flush = () => {
+            if (this.model) this.flush();
+        };
         if (this.config.rowsUrl) this.load(this.config.rowsUrl);
         else this.start(new SheetModel(this.modelOptions({ rows: this.config.rows || [] })), this.config.errors);
     }
@@ -80,13 +86,14 @@ export default class SheetComponentController extends ApplicationController {
     }
 
     // The rows from the url ({rows: [[id, values…]], errors}): the sheet says
-    // it's loading, then is built with them; or says they didn't load, and its
-    // input stays empty, so what is submitted isn't taken for the sheet.
+    // it's loading, then is built with them; or says they didn't load (also
+    // when a row's values aren't one per column), and its input stays empty,
+    // so what is submitted isn't taken for the sheet.
     async load(url) {
         this.element.setAttribute("aria-busy", "true");
         this.loading = this.message(this.i18n.loading || "Loading…", "status");
         this.fetching = new AbortController();
-        let data;
+        let data, model;
         try {
             const response = await fetch(url, {
                 credentials: "same-origin",
@@ -96,6 +103,7 @@ export default class SheetComponentController extends ApplicationController {
             if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
             data = await response.json();
             if (!Array.isArray(data?.rows)) throw new Error("the rows are missing");
+            model = SheetModel.fromCompact(this.modelOptions({ columns: this.config.columns || [], rows: data.rows }));
         } catch (error) {
             if (error.name === "AbortError") return;
             console.error(error);
@@ -107,7 +115,7 @@ export default class SheetComponentController extends ApplicationController {
         // Not in the try: a fault in building the sheet isn't the rows not loading
         this.loading.remove();
         try {
-            this.start(SheetModel.fromCompact(this.modelOptions({ columns: this.config.columns || [], rows: data.rows })), data.errors);
+            this.start(model, data.errors);
         } finally {
             this.element.removeAttribute("aria-busy");
         }
@@ -221,7 +229,7 @@ export default class SheetComponentController extends ApplicationController {
         if (this.form) this.listeners.push([this.form, "submit", () => this.flush(), true]);
         this.listeners.forEach(([target, name, listener, capture]) => target.addEventListener(name, listener, capture));
 
-        this.unsubscribe = this.model.onChange(() => this.changed());
+        this.unsubscribe = this.model.onChange((change) => this.changed(change));
         if (this.config.filterErrors && this.errorRowIds().length) this.view.setErrorsFilter(this.errorRowIds());
         this.renderFilterBar();
         this.render();
@@ -264,9 +272,9 @@ export default class SheetComponentController extends ApplicationController {
         this.render();
     }
 
-    changed() {
+    changed(change) {
         this.say("");
-        this.clearEditedErrors();
+        this.clearEditedErrors(change?.rowIds);
         this.dropFiltersOfDeletedColumns();
         this.renderFilterBar();
         // Before drawing, so what the page sets then is drawn at once
@@ -297,15 +305,20 @@ export default class SheetComponentController extends ApplicationController {
         return JSON.stringify(this.model.columns.map((column) => row[column.key] ?? null));
     }
 
-    clearEditedErrors() {
-        Object.entries(this.errors).forEach(([rowId, messages]) => {
+    // Of the rows a change touched (rowIds, see the model's onChange), every
+    // row's when it may have touched any (null): an edit takes as long with
+    // many errors as with none.
+    clearEditedErrors(rowIds = null) {
+        for (const rowId of rowIds || Object.keys(this.errors)) {
+            const messages = this.errors[rowId];
+            if (!messages) continue;
             const row = this.model.rows[this.model.rowIndex(rowId)];
             Object.entries(messages).forEach(([key, error]) => {
                 if (row && this.errorValue(row, key) === error.value) return;
                 delete messages[key];
             });
             if (Object.keys(messages).length === 0) delete this.errors[rowId];
-        });
+        }
     }
 
     scheduleWrite() {
@@ -753,6 +766,12 @@ export default class SheetComponentController extends ApplicationController {
         return Object.keys(this.errors || {});
     }
 
+    // Whether some row has an error, without listing them all.
+    hasErrors() {
+        for (const _ in this.errors || {}) return true;
+        return false;
+    }
+
     // The selected cell stays on its row when that's still shown, else it
     // goes to the first row.
     filtersChanged(change) {
@@ -801,7 +820,7 @@ export default class SheetComponentController extends ApplicationController {
     renderFilterBar() {
         const { element, errors, shown, clear } = this.filterBar;
         const filtered = this.view.filtered;
-        errors.hidden = !(this.view.errorsFiltered || this.errorRowIds().length > 0);
+        errors.hidden = !(this.view.errorsFiltered || this.hasErrors());
         errors.setAttribute("aria-pressed", this.view.errorsFiltered ? "true" : "false");
         shown.hidden = clear.hidden = !filtered;
         if (filtered) {

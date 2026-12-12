@@ -179,6 +179,39 @@ class SheetTest < ApplicationSystemTestCase
     assert_match(/\AInvalid/, find("#result").text)
   end
 
+  test "rows from a URL with a row of the wrong length don't load, the input stays empty" do
+    visit sheet_url(url: 1, rows: 3, short: 2)
+
+    assert_selector ".mensa-sheet__loading", text: "The rows couldn't be loaded"
+    assert_no_selector ".mensa-sheet td"
+    assert_no_selector ".mensa-sheet[aria-busy='true']"
+    assert_equal "", input_value
+  end
+
+  test "an edit is quick with an error on each of 400,000 rows, and clears only its own" do
+    visit sheet_url(url: 1, rows: 400_000, wrong: "all", changes: 1)
+    assert_selector ".mensa-sheet td[data-row='0'][data-col='0']", wait: 30
+    assert_selector ".mensa-sheet td.mensa-sheet__cell--error[data-row='0'][data-col='0']"
+
+    times = evaluate_script(<<~JS)
+      (() => {
+        const element = document.querySelector("mensa-sheet")
+        const sheet = window.Stimulus.getControllerForElementAndIdentifier(element, "mensa-sheet")
+        return Array.from({ length: 10 }, (_, i) => {
+          const start = performance.now()
+          sheet.model.setCells([{ rowId: String(i + 1), key: "question", text: `Edited ${i}` }])
+          return performance.now() - start
+        })
+      })()
+    JS
+    puts "\n400k rows with errors: an edit takes #{times.map { |time| time.round(1) }.join(", ")} ms"
+
+    assert_operator times.max, :<, 20, "edits took #{times.inspect} ms"
+    assert_no_selector ".mensa-sheet td.mensa-sheet__cell--error[data-row='0'][data-col='0']"
+    assert_selector ".mensa-sheet td.mensa-sheet__cell--error[data-row='10'][data-col='0']"
+    assert_selector ".mensa-sheet__filters-errors:not([hidden])"
+  end
+
   test "a large sheet from a URL stays usable" do
     visit sheet_url(url: 1, rows: 400_000, changes: 1)
 
@@ -298,6 +331,27 @@ class SheetTest < ApplicationSystemTestCase
     execute_script("document.getElementById('sheet-form').requestSubmit()")
 
     assert_equal "Still typing", result["rows"][0]["question"]
+  end
+
+  test "element.flush() saves what's typed in a cell and writes the input now" do
+    visit sheet_url(changes: 1)
+
+    cell(0, 0).click
+    type "Typed, not left"
+    assert_selector ".mensa-sheet__editor"
+    assert_equal({}, JSON.parse(input_value)["changed"])
+    execute_script("document.querySelector('mensa-sheet').flush()")
+
+    assert_no_selector ".mensa-sheet__editor"
+    assert_equal "Typed, not left", JSON.parse(input_value)["changed"]["1"]["question"]
+  end
+
+  test "element.flush() before the rows load leaves the input empty" do
+    visit sheet_url(url: 1, fail: 1)
+    assert_selector ".mensa-sheet__loading", text: "The rows couldn't be loaded"
+
+    execute_script("document.querySelector('mensa-sheet').flush()")
+    assert_equal "", input_value
   end
 
   test "a sheet taken off the page while editing keeps the typed value in its input" do
@@ -1668,5 +1722,9 @@ class SheetTest < ApplicationSystemTestCase
 
   def result
     JSON.parse(find("#result").text)
+  end
+
+  def input_value
+    evaluate_script("document.querySelector('mensa-sheet input[type=hidden]').value")
   end
 end

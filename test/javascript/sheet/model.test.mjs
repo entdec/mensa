@@ -396,8 +396,9 @@ test("deleteColumn of an extra column then undo restores the column, its place a
 
   model.deleteColumn("note")
   assert.equal(model.columnIndex("note"), -1)
-  assert.equal(model.rows[0].note, undefined)
-  assert.equal(model.rows[2].note, undefined)
+  assert.deepEqual(model.toJSON().rows[0], { id: "a", question: "One", price: null, code: null })
+  // Row c had only a note: it's empty now, left out at the end
+  assert.equal(model.toJSON().rows.length, 2)
 
   model.undo()
   assert.deepEqual(model.toJSON(), before)
@@ -509,6 +510,86 @@ test("onChange is called after each operation, undo and redo", () => {
   stop()
   model.redo()
   assert.equal(calls, 4)
+})
+
+test("onChange is told the rows a change touched, null when it may be any (a column's)", () => {
+  const model = sheet({ extraColumns: true })
+  const told = []
+  model.onChange((change) => told.push(change.rowIds))
+
+  model.setCells([{ rowId: "b", key: "question", text: "Deux" }, { rowId: "c", key: "price", text: "9" }])
+  assert.deepEqual(told.pop().slice().sort(), ["b", "c"])
+  model.undo()
+  assert.deepEqual(told.pop().slice().sort(), ["b", "c"])
+  model.clear({ top: 0, left: 0, bottom: 0, right: 1 })
+  assert.deepEqual(told.pop(), ["a"])
+  model.paste({ row: 2, col: 0 }, [["Pasted"]])
+  assert.deepEqual(told.pop(), ["c"])
+
+  model.deleteRows(["a", "c"])
+  assert.deepEqual(told.pop().slice().sort(), ["a", "c"])
+  model.undo()
+  assert.deepEqual(told.pop().slice().sort(), ["a", "c"])
+  model.insertRows(0)
+  assert.deepEqual(told.pop(), [])
+  model.moveRows(["b"], 0)
+  assert.deepEqual(told.pop(), [])
+
+  const key = model.addColumn(3, { label: "Note" })
+  assert.equal(told.pop(), null)
+  model.renameColumn(key, "Remark")
+  assert.deepEqual(told.pop(), [])
+  model.moveColumn(key, 0)
+  assert.equal(told.pop(), null)
+  model.deleteColumn(key)
+  assert.equal(told.pop(), null)
+  model.paste({ row: 0, col: 2 }, [["1", "added column"]])
+  assert.equal(told.pop(), null)
+})
+
+test("a deleted column's key isn't given to a column added after it", () => {
+  const model = new SheetModel({
+    columns: [...COLUMNS, { key: "note", label: "Note", type: "text", extra: true }],
+    rows: [{ id: "a", question: "One", note: "first" }],
+    extraColumns: true
+  })
+  model.deleteColumn("note")
+  const key = model.addColumn(3, { label: "Note" })
+
+  assert.notEqual(key, "note")
+  assert.equal(model.toJSON().rows[0][key], null)
+  model.undo()
+  model.undo()
+  assert.equal(model.toJSON().rows[0].note, "first")
+})
+
+test("a row edited after a column was deleted, both undone, is no change", () => {
+  const model = new SheetModel({
+    columns: [...COLUMNS, { key: "note", label: "Note", type: "text", extra: true }],
+    rows: [{ id: "a", question: "One", note: "first" }, { id: "b", question: "Two", note: "second" }],
+    extraColumns: true
+  })
+  model.deleteColumn("note")
+  model.setCells([{ rowId: "b", key: "question", text: "New" }])
+  model.undo()
+  model.undo()
+
+  assert.deepEqual(model.changes(), { changed: {}, added: [], removed: [], order: null })
+  assert.equal(model.toJSON().rows[1].note, "second")
+})
+
+test("deleteRows of rows here and there, undone, puts them back where they were", () => {
+  const model = new SheetModel({ columns: COLUMNS, rows: "abcdefgh".split("").map((id) => ({ id, question: id })) })
+  model.deleteRows(["h", "a", "d", "e", "nope"])
+  assert.deepEqual(ids(model), ["b", "c", "f", "g"])
+  assert.equal(model.rowIndex("f"), 2)
+
+  model.undo()
+  assert.deepEqual(ids(model), "abcdefgh".split(""))
+  assert.equal(model.rowIndex("h"), 7)
+  model.redo()
+  assert.deepEqual(ids(model), ["b", "c", "f", "g"])
+  assert.deepEqual(model.changes().removed, ["a", "d", "e", "h"])
 })
 
 test("rowIndex and columnIndex follow changes", () => {

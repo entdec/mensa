@@ -47,6 +47,15 @@ module Mensa
       refute plain.key?("className")
     end
 
+    test "a column's hash gives the column back" do
+      column = Sheet::Column.new(key: "q", label: "Q", type: :choice, required: true, readonly: true, extra: true,
+        frozen: true, hint: "Asked first", class_name: "shouty", options: [["a", "A"]])
+      again = Sheet.columns([column.to_h]).first
+
+      assert_equal column.to_h, again.to_h
+      assert_equal "shouty", again.class_name
+    end
+
     test "frozen columns are a leading run" do
       columns = Sheet.columns([{key: "a", frozen: true}, {key: "b", frozen: true}, {key: "c"}, {key: "d", extra: true}])
       assert_equal [true, true, false, false], columns.map(&:frozen)

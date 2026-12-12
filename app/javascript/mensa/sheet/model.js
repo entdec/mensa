@@ -66,6 +66,9 @@ export class SheetModel {
     this.locale = locale
     this.columnLabel = columnLabel || ((n) => "Column " + n)
 
+    // Keys of deleted columns: their values stay in the rows (for undo, unseen as no column has the key), so
+    // no column added later gets one.
+    this._deletedKeys = new Set()
     this._columns = columns.map((column) => ({ ...column }))
     // A sheet of only the user's columns starts with one, to rename and add to: a sheet has at least one column.
     if (this.extraColumns && this._columns.length === 0) {
@@ -97,11 +100,15 @@ export class SheetModel {
   }
 
   // A model of rows given as arrays, [id, ...values] in the order of columns, as a server sends many rows.
+  // A row of another length throws: its values would be in the wrong columns.
   static fromCompact ({ columns = [], rows = [], ...options } = {}) {
     const keys = columns.map((column) => column.key)
-    const objects = rows.map(([id, ...values]) => {
-      const row = { id }
-      for (let i = 0; i < keys.length; i++) if (!isEmpty(values[i])) row[keys[i]] = values[i]
+    const objects = rows.map((values, index) => {
+      if (!Array.isArray(values) || values.length !== keys.length + 1) {
+        throw new Error(`row ${index + 1} has ${Array.isArray(values) ? values.length : "no"} values, not the ${keys.length} columns' and an id`)
+      }
+      const row = { id: values[0] }
+      for (let i = 0; i < keys.length; i++) if (!isEmpty(values[i + 1])) row[keys[i]] = values[i + 1]
       return row
     })
     return new SheetModel({ columns, rows: objects, ...options })
@@ -137,6 +144,9 @@ export class SheetModel {
     return !fits(column, value, this.locale)
   }
 
+  // The callback is called after every change with {rowIds}: the ids of the rows whose values the change
+  // set or that it removed or put back (none for rows added, moved or sorted), or null when it may have changed
+  // any row's (a column added, moved, retyped or deleted).
   onChange (callback) {
     this._listeners.push(callback)
     return () => { this._listeners = this._listeners.filter((listener) => listener !== callback) }
@@ -280,25 +290,40 @@ export class SheetModel {
 
     this._execute({
       movesRows: true,
+      rowIds: [],
       apply: () => this._rows.splice(index, 0, ...added),
       revert: () => this._rows.splice(index, added.length)
     })
     return added.map((row) => row.id)
   }
 
+  // In one pass over the rows either way, however many: removed by their ids, put back at their places.
   deleteRows (rowIds) {
     const indexes = [...new Set(rowIds)].map((id) => this.rowIndex(id)).filter((index) => index >= 0).sort((a, b) => a - b)
     if (indexes.length === 0) return
 
     const removed = indexes.map((index) => ({ index, row: this._rows[index] }))
+    const ids = new Set(removed.map(({ row }) => row.id))
     this._execute({
       movesRows: true,
+      rowIds: [...ids],
       apply: () => {
-        for (let i = removed.length - 1; i >= 0; i--) this._rows.splice(removed[i].index, 1)
+        const rows = this._rows
+        let kept = 0
+        for (let i = 0; i < rows.length; i++) if (!ids.has(rows[i].id)) rows[kept++] = rows[i]
+        rows.length = kept
         for (const { row } of removed) if (this._given.has(row.id)) this._removed.add(row.id)
       },
       revert: () => {
-        for (const { index, row } of removed) this._rows.splice(index, 0, row)
+        // From the end: each row read is before the place it's written to
+        const rows = this._rows
+        let from = rows.length - 1
+        let next = removed.length - 1
+        rows.length += removed.length
+        for (let to = rows.length - 1; to >= 0 && next >= 0; to--) {
+          if (removed[next].index === to) rows[to] = removed[next--].row
+          else rows[to] = rows[from--]
+        }
         for (const { row } of removed) this._removed.delete(row.id)
       }
     })
@@ -379,7 +404,7 @@ export class SheetModel {
 
     const before = column.label
     if (before === after) return
-    this._execute({ apply: () => { column.label = after }, revert: () => { column.label = before } })
+    this._execute({ rowIds: [], apply: () => { column.label = after }, revert: () => { column.label = before } })
   }
 
   // Changes an extra column's type, reading each value again as the text it showed: what doesn't fit the new
@@ -437,21 +462,17 @@ export class SheetModel {
     this._execute({ apply: () => move(from, to), revert: () => move(to, from) })
   }
 
+  // The column's values are left in the rows, where nothing reads them (rows are read by the columns), for
+  // undo to show again: a deleted column's values are never a change, and its key isn't used again.
   deleteColumn (key) {
     const column = this._extraColumn(key)
     if (this._columns.length === 1) throw new Error("The last column can't be deleted")
     const index = this.columnIndex(key)
-    const values = this._rows.filter((row) => key in row).map((row) => ({ row, value: row[key] }))
+    this._deletedKeys.add(key)
 
     this._execute({
-      apply: () => {
-        this._columns.splice(index, 1)
-        for (const { row } of values) this._set(row, key, undefined)
-      },
-      revert: () => {
-        this._columns.splice(index, 0, column)
-        for (const { row, value } of values) this._set(row, key, value)
-      }
+      apply: () => this._columns.splice(index, 1),
+      revert: () => this._columns.splice(index, 0, column)
     })
   }
 
@@ -574,6 +595,7 @@ export class SheetModel {
     const index = at === undefined ? this._rows.length : clamp(at, 0, this._rows.length)
     this._execute({
       movesRows: addedRows.length > 0,
+      rowIds: addedColumns.length > 0 ? null : edits.rowIds(),
       apply: () => {
         for (const { column, index } of addedColumns) this._columns.splice(index, 0, column)
         insertAll(this._rows, index, addedRows)
@@ -592,7 +614,7 @@ export class SheetModel {
     if (after.every((row, index) => row === before[index])) return
 
     const set = (order) => { for (let i = 0; i < order.length; i++) this._rows[i] = order[i] }
-    this._execute({ movesRows: true, apply: () => set(after), revert: () => set(before) })
+    this._execute({ movesRows: true, rowIds: [], apply: () => set(after), revert: () => set(before) })
   }
 
   _execute (command) {
@@ -610,7 +632,8 @@ export class SheetModel {
       this._rowsVersion++
     }
     this._columnIndexes = null
-    for (const listener of this._listeners) listener()
+    const change = { rowIds: command.rowIds === undefined ? null : command.rowIds }
+    for (const listener of this._listeners) listener(change)
   }
 
   _invalidate () {
@@ -654,7 +677,7 @@ export class SheetModel {
 
   _uniqueKey (base, keys) {
     base = base || "column"
-    const taken = new Set([...keys, "id"])
+    const taken = new Set([...keys, ...this._deletedKeys, "id"])
     if (!taken.has(base)) return base
 
     let n = 2
@@ -726,6 +749,11 @@ class Edits {
 
   isEmpty () {
     return this._effective().length === 0
+  }
+
+  // The ids of the rows whose cells are set.
+  rowIds () {
+    return [...new Set(this._effective().map(({ row }) => row.id))]
   }
 
   // Each cell is set through the model, which keeps a given row's values before its first change.

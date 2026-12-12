@@ -116,8 +116,8 @@ export class SheetRenderer {
             this.renderWidths(columns, widths);
         }
 
-        this.renderErrorMessages();
         const { first, last } = this.visibleRows();
+        this.renderErrorMessages(first, last);
         const drawn = `${this.version}:${first}:${last}:${this.rowHeight}`;
         if (drawn === this.drawn) return this.renderSelection();
         this.drawn = drawn;
@@ -338,13 +338,17 @@ export class SheetRenderer {
         return error && id ? { message: error.message, id } : null;
     }
 
-    // The messages once, out of sight, for the cells to be described by: kept
-    // while the errors are the same, so scrolling doesn't redraw them.
-    renderErrorMessages() {
+    // The messages of the rows drawn (first to last), out of sight, for their
+    // cells to be described by: kept while they're the same. Only the rows
+    // drawn, so it takes as long with an error on every row as with a few.
+    renderErrorMessages(first, last) {
         const errors = this.options.errors?.() || {};
-        const entries = Object.entries(errors).flatMap(([rowId, messages]) =>
-            Object.entries(messages).map(([key, error]) => [rowId, key, error.message]),
-        );
+        const entries = [];
+        for (let row = first; row <= last; row++) {
+            const id = this.rowAt(row)?.id;
+            const messages = id === undefined ? null : errors[id];
+            if (messages) Object.entries(messages).forEach(([key, error]) => entries.push([id, key, error.message]));
+        }
         const signature = JSON.stringify(entries);
         if (signature === this.errorsSignature) return;
         this.errorsSignature = signature;

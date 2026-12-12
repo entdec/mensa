@@ -17,6 +17,8 @@ module Mensa
 
         # The rows come from the url, so they aren't also in the page
         raise ArgumentError, "rows_url: and rows: are both ways to give the rows, give one" if rows_url.present? && rows.present?
+        # The rows' errors come with them from the url
+        raise ArgumentError, "rows_url: gives the errors with the rows, errors: can't be given too" if rows_url.present? && errors.present?
 
         @submit = submit.to_sym
         @rows_url = rows_url.presence
