@@ -115,7 +115,7 @@ export default class SheetComponentController extends ApplicationController {
         // Not in the try: a fault in building the sheet isn't the rows not loading
         this.loading.remove();
         try {
-            this.start(model, data.errors);
+            this.start(model, data.errors, { loaded: true });
         } finally {
             this.element.removeAttribute("aria-busy");
         }
@@ -180,8 +180,9 @@ export default class SheetComponentController extends ApplicationController {
         }
     }
 
-    // The sheet, drawn and listening, on its model and the app's errors.
-    start(model, errors) {
+    // The sheet, drawn and listening, on its model and the app's errors;
+    // loaded when its rows came from the url, after the page's scripts ran.
+    start(model, errors, { loaded = false } = {}) {
         this.model = model;
         this.view = new SheetView(model, {
             text: (column, value) => valueText(column, value, model.locale),
@@ -232,11 +233,15 @@ export default class SheetComponentController extends ApplicationController {
         this.unsubscribe = this.model.onChange((change) => this.changed(change));
         if (this.config.filterErrors && this.errorRowIds().length) this.view.setErrorsFilter(this.errorRowIds());
         this.renderFilterBar();
+        this.announcedColumns = null;
+        // Rows loaded from the url come after the page's scripts: the page is told before the first draw,
+        // which has what it set then, so a page that sees the rows has been told
+        if (loaded) this.announceColumns();
         this.render();
         // Rows given without ids are submitted with the ids the model gave them
         this.writeInput();
+        if (loaded) return;
         // A frame later: a page's module script that listens may run just after this connects
-        this.announcedColumns = null;
         this.announceFrame = requestAnimationFrame(() => {
             if (this.model !== model) return;
             this.announceColumns();
