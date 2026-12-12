@@ -641,7 +641,7 @@ module Mensa
         check(:search, nil, "#{mode} #{term.inspect}") do |c|
           with_search_mode(mode) do
             table = build_table(query: term)
-            skip!("needs the pg_trgm extension") if mode == :fuzzy && !table.send(:fuzzy_search?, table.scope)
+            skip!("needs PostgreSQL with the pg_trgm extension") if mode == :fuzzy && !table.adapter.fuzzy_search?
 
             # Search uses every column, so load what requests load
             relation = table.selected_scope.limit(SAMPLE_SIZE)
@@ -1023,8 +1023,7 @@ module Mensa
     def read_only_transaction
       ActiveRecord::Base.while_preventing_writes do
         ActiveRecord::Base.transaction(requires_new: true) do
-          connection = ActiveRecord::Base.connection
-          connection.execute("SET LOCAL transaction_read_only = on") if connection.adapter_name.downcase.include?("postg")
+          Mensa::Adapters.for(ActiveRecord::Base.connection).read_only_transaction!
           yield
           raise ActiveRecord::Rollback
         end

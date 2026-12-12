@@ -14,7 +14,7 @@ module Mensa
     config_reader :multiple
     config_reader :having?
 
-    # Types that ILIKE works on, nil is an attribute without a type
+    # Types that matches works on, nil is an attribute without a type
     TEXT_TYPES = [:string, :text, :citext, nil].freeze
     # Types with a meaningful order, for gt, gteq, lt, lteq and between
     RANGE_TYPES = %i[integer bigint float decimal money date datetime timestamp timestamptz time interval].freeze
@@ -160,11 +160,11 @@ module Mensa
         "#{col} = :value"
       when :matches
         hash[:value] = contains_pattern(hash[:value])
-        "#{text_col(col)} ILIKE :value"
+        table.adapter.matches(text_col(col), ":value")
       when :does_not_match
         # Rows without a value don't contain it either
         hash[:value] = contains_pattern(hash[:value])
-        "(#{col} IS NULL OR #{text_col(col)} NOT ILIKE :value)"
+        "(#{col} IS NULL OR #{table.adapter.does_not_match(text_col(col), ":value")})"
       when :is
         hash[:value].is_a?(Array) ? "#{col} IN (:value)" : "#{col} = :value"
       when :isnt
@@ -343,7 +343,7 @@ module Mensa
     # explicit `matches` on e.g. a boolean still fails (and the verifier
     # reports it).
     def text_col(col)
-      column.type.nil? ? "CAST(#{col} AS text)" : col
+      column.type.nil? ? table.adapter.text(col) : col
     end
 
     # Unused at the moment

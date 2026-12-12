@@ -253,7 +253,7 @@ class FilterTest < ActiveSupport::TestCase
   end
 
   test "matches casts an untyped attribute to text" do
-    assert_match(/CAST\(\(LOWER\(customers\.country\)\) AS text\) ILIKE/, filtered_scope({country_code: {value: "N", operator: :matches}}).to_sql)
+    assert_match(/CAST\(\(\(LOWER\(customers\.country\)\)\) AS text\) ILIKE/, filtered_scope({country_code: {value: "N", operator: :matches}}).to_sql)
     assert_equal 4, filtered_scope({country_code: {value: "N", operator: :matches}}).count
   end
 
