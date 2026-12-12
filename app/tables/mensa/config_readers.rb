@@ -40,13 +40,22 @@ module Mensa
         end
       end
 
-      # Set call to false to avoid immediate execution of Procs
-      def config_reader(name, call: true, cast: nil)
-        define_method name do
-          value = config[name.to_s.delete("?").to_sym]
-          value = (call == true && value.is_a?(Proc)) ? instance_exec(&value) : value
-          value = value.send(cast) if cast
-          value
+      # Set call to false to avoid immediate execution of Procs, memoize to
+      # true to execute one only the first time it's asked for
+      def config_reader(name, call: true, cast: nil, memoize: false)
+        key = name.to_s.delete("?").to_sym
+        read = lambda do |object|
+          value = object.config[key]
+          value = (call == true && value.is_a?(Proc)) ? object.instance_exec(&value) : value
+          cast ? value.send(cast) : value
+        end
+        return define_method(name) { read.call(self) } unless memoize
+
+        variable = :"@config_#{key}"
+        define_method(name) do
+          return instance_variable_get(variable) if instance_variable_defined?(variable)
+
+          instance_variable_set(variable, read.call(self))
         end
       end
     end

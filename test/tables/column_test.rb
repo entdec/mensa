@@ -128,6 +128,24 @@ class ColumnTest < ActiveSupport::TestCase
     assert_equal user.first_name, cell.render(:csv)
   end
 
+  test "a cell's text is what the sanitizer makes of it, also when it isn't asked" do
+    t = TestTable.new({})
+    html = ->(value) { Mensa::Cell.new(row: nil, column: t.column(:first_name), value: value).formatted(:html) }
+    sanitizer = Class.new { include ActionView::Helpers::SanitizeHelper }.new
+
+    plain = ["Peter", "", " padded ", "Müller – ☃ 😀", %(quotes " and '), "tab\there", "line\nbreak"]
+    markup = ["1 < 2", "a > b", "R&D", "<b>bold</b>", "<script>alert(1)</script>x", "x\r\ny", "a\u00a0b", "nul\0"]
+    (plain + markup).each do |text|
+      assert_equal sanitizer.sanitize(text), html.call(text), text.inspect
+      assert_predicate html.call(text), :html_safe?
+    end
+    plain.each { assert_no_match Mensa::Cell::MARKUP, it }
+    markup.each { assert_match Mensa::Cell::MARKUP, it }
+
+    invalid = "caf\xE9".dup.force_encoding("UTF-8")
+    assert_equal sanitizer.sanitize(invalid), html.call(invalid)
+  end
+
   test "a boolean cell's icons are the configured ones" do
     t = TestTable.new({})
     row = Mensa::Row.new(t, users(:asml_user))

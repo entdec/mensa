@@ -9,6 +9,11 @@ module Mensa
     include ActionView::Helpers::UrlHelper
     include Rails.application.routes.url_helpers
 
+    # What the sanitizer changes in text: tags and entities, a carriage
+    # return or a NUL (the HTML parser's own) and a non-breaking space
+    # (written as &nbsp;). Other text comes out as it went in.
+    MARKUP = /[<>&\r\0\u00a0]/
+
     attr_reader :column, :row
 
     # Pass a value to format one that doesn't come from a row, e.g. a group's
@@ -124,7 +129,10 @@ module Mensa
           I18n.l(value.in_time_zone(column.format.time_zone), format: column.format.format)
         end
       else
-        column.sanitize? ? sanitize(value.to_s) : value.to_s.html_safe
+        text = value.to_s
+        # Text without markup comes out of the sanitizer as it went in, and
+        # that parses every cell as HTML
+        (column.sanitize? && (!text.valid_encoding? || text.match?(MARKUP))) ? sanitize(text) : text.html_safe
       end
     end
 

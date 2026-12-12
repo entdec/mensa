@@ -51,9 +51,9 @@ module Mensa
     end
 
     def link
-      return unless table.link
+      return @link if defined?(@link)
 
-      append_navigation_context(table.original_view_context.instance_exec(record, &table.link))
+      @link = table.link && append_navigation_context(table.original_view_context.instance_exec(record, &table.link))
     end
 
     private
@@ -72,6 +72,10 @@ module Mensa
     # (Mensa::TableNavigation); else the link as it is
     def append_navigation_context(url)
       return url if url.blank? || !table.navigation_for?(url)
+
+      # A link without a query of its own, as most are, only gets the table's
+      query = table.navigation_query
+      return query.empty? ? url : "#{url}?#{query}" unless url.match?(/[?#]/)
 
       uri = URI.parse(url)
       existing_query = Rack::Utils.parse_nested_query(uri.query)

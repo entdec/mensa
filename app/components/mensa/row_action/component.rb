@@ -18,7 +18,7 @@ module Mensa
       def href
         if action.process?
           # A Turbo POST link rather than button_to, a table can be inside a host form
-          table.path_with_params(helpers.mensa.table_row_action_path(table.name, action.name, row.record.id))
+          action.process_path(row.record.id, helpers)
         elsif action.link
           table.original_view_context.instance_exec(row.record, &action.link)
         else
@@ -26,9 +26,10 @@ module Mensa
         end
       end
 
-      def attributes
-        attributes = action.link_attributes || {}
-        action.process? ? {data: {turbo_method: :post}}.deep_merge(attributes) : attributes
+      # The action's link around the block: link_to's output, without
+      # working out the same attributes for every row
+      def link(&)
+        safe_join([action.opening_tag(href, helpers), capture(&), "</a>".html_safe])
       end
     end
   end

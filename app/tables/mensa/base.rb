@@ -13,8 +13,10 @@ module Mensa
     attr_accessor :select_id, :edit_selected
 
     config_reader :params
-    config_reader :model
-    config_reader :scope
+    # Blocks, as their defaults are: asked for many times a request, worked
+    # out once
+    config_reader :model, memoize: true
+    config_reader :scope, memoize: true
     config_reader :link, call: false
     config_reader :supports_custom_views?
     config_reader :view_columns_ordering?
@@ -317,6 +319,11 @@ module Mensa
       return @navigation_for if defined?(@navigation_for)
 
       @navigation_for = Mensa.table_navigation?(url)
+    end
+
+    # navigation_context as a query string, the same for every row
+    def navigation_query
+      @navigation_query ||= navigation_context.deep_stringify_keys.to_query
     end
 
     # Minimal state needed to reconstruct this table on another page (for

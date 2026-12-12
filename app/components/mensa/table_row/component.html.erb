@@ -9,7 +9,8 @@
       <%= render(Mensa::RowAction::Component.with_collection(table.actions, row: row, table: table)) %>
     </td>
   <% end %>
-  <%= render(Mensa::Cell::Component.with_collection(table.display_columns, row: row)) %>
+  <%# Not a component per cell: a page has rows × columns of them, and a cell renders itself %>
+  <%= cells %>
   <% if table.actions? && Mensa.config.row_actions_position == :back %>
     <td class="actions">
       <%= render(Mensa::RowAction::Component.with_collection(table.actions, row: row, table: table)) %>

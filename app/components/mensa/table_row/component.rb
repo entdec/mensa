@@ -17,6 +17,11 @@ module Mensa
         @group = group
       end
 
+      # The row's cells, each on a line
+      def cells
+        safe_join(table.display_columns.flat_map { |column| [Mensa::Cell.new(row: row, column: column).render(:html), "\n"] })
+      end
+
       def row_attributes
         attributes = row.link_attributes.deep_merge(data: {mensa_id: row.id})
         attributes = attributes.deep_merge(data: {mensa_groups_target: "row", group_key: group.key}) if group

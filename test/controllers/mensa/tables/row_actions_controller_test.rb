@@ -50,6 +50,29 @@ module Mensa
         assert_includes html, mensa.table_row_action_path("customer_users", "promote", @user.id)
       end
 
+      test "a row action's path is the routes', made once and filled in with each record's id" do
+        table = Mensa.for_name("customer_users", params: {customer_id: @customer.id})
+        view_context = Mensa.offline_view_context
+        action = table.actions.find { |a| a.name == :promote }
+        path = ->(id) { Mensa::TableParams.append_to(mensa.table_row_action_path("customer_users", "promote", id), customer_id: @customer.id) }
+
+        assert_equal path.call(@user.id), action.process_path(@user.id, view_context)
+        assert_equal path.call(42), action.process_path(42, view_context)
+        assert_equal path.call("a b/c?d"), action.process_path("a b/c?d", view_context), "an id the routes escape is left to them"
+      end
+
+      test "a row action's link is link_to's, with each record's href" do
+        table = Mensa.for_name("customer_users", params: {customer_id: @customer.id})
+        view_context = Mensa.offline_view_context
+        action = table.actions.find { |a| a.name == :promote }
+
+        ["/users/1", "/users/1?a=1&b=<2>", %(/users/"quoted")].each do |href|
+          expected = view_context.link_to("", href, class: "action", title: action.title, data: {turbo_method: :post})
+          assert_equal expected, "#{action.opening_tag(href, view_context)}</a>"
+          assert_predicate action.opening_tag(href, view_context), :html_safe?
+        end
+      end
+
       private
 
       def row_action_path(customer, user)

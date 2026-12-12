@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- A table's rows render a third faster (a page of 20 users 18.7 ms to 13.3 ms,
+  of customers 16.5 ms to 10.7 ms), with the same HTML:
+  - a row renders its cells itself, rather than a component per cell
+    (`Mensa::Cell::Component` is gone);
+  - a cell's text only goes through the sanitizer when it has something for
+    it (`<`, `>`, `&`, a non-breaking space, a carriage return, a NUL or
+    bytes that aren't valid), as other text comes out as it went in;
+  - a row's link is worked out once per row, and the table's state it
+    carries once per table;
+  - a table's `model` and `scope` blocks run once per table;
+  - a row action's link is written once per table, each row's href filled
+    in, and the path of one with `process` comes from the routes once
+    (42 µs to 6 µs a link).
+
 ## 0.14.0 (2026-12-12)
 
 - `definition do ... end` is deprecated: a table's definition is written in

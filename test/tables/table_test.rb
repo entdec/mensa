@@ -169,6 +169,53 @@ class TableTest < ActiveSupport::TestCase
     assert_equal "/plain_pages/1", Mensa::Row.new(plain, Customer.new(id: 1)).send(:append_navigation_context, "/plain_pages/1")
   end
 
+  test "a row's link gets the table's state as its query, merged into one it has" do
+    table = Mensa.for_name(:customers, order: {name: :desc}, filters: {country: {value: "NL"}}, query: "a b")
+    table.original_view_context = Mensa.offline_view_context
+    row = ->(link) {
+      table.config[:link] = ->(customer) { link }
+      Mensa::Row.new(table, customers(:asml))
+    }
+    state = table.navigation_context.deep_stringify_keys
+
+    plain = row.call("/customers/1/edit").link
+    assert_equal "/customers/1/edit?#{state.to_query}", plain
+
+    with_query = URI.parse(row.call("/customers/1/edit?tab=notes&query=own").link)
+    query = Rack::Utils.parse_nested_query(with_query.query)
+    assert_equal "notes", query["tab"]
+    assert_equal "own", query["query"], "the link's own wins"
+    assert_equal "desc", query.dig("order", "name")
+
+    with_fragment = URI.parse(row.call("/customers/1/edit#notes").link)
+    assert_equal "notes", with_fragment.fragment
+    assert_equal "desc", Rack::Utils.parse_nested_query(with_fragment.query).dig("order", "name")
+  end
+
+  test "a row's link is worked out once" do
+    table = Mensa.for_name(:customers, {})
+    table.original_view_context = Mensa.offline_view_context
+    calls = 0
+    table.config[:link] = ->(customer) { calls += 1 and "/plain_pages/1" }
+    row = Mensa::Row.new(table, customers(:asml))
+
+    2.times { row.link_attributes }
+    assert_equal 1, calls
+  end
+
+  test "a table's model and scope blocks run once" do
+    calls = 0
+    table_class = Class.new(Mensa::Base) do
+      model User
+      scope { calls += 1 and User.all }
+      column(:email)
+    end
+    table = table_class.new({})
+    3.times { table.scope }
+    assert_equal 1, calls
+    assert_equal User, table.model
+  end
+
   test "it automatically adds internal fk columns for joined associations" do
     t = UsersTable.new({})
 
