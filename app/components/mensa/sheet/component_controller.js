@@ -39,8 +39,8 @@ import { SheetEditors, parseForEditors, valueText } from "mensa/components/sheet
 //
 // Rows from rows_url: come as one JSON object, or as JSON lines read as they
 // arrive (see load). While they're read element.loading is true; until the
-// last is in (also when the load fails partway: incomplete) filters and
-// sorting are off and no row is added past the last.
+// last is in (also when the load fails partway: incomplete) filters, sorting
+// and an extra column's type are off and no row is added past the last.
 const WRITE_DELAY = 150;
 
 export default class SheetComponentController extends ApplicationController {
@@ -54,7 +54,8 @@ export default class SheetComponentController extends ApplicationController {
         clearTimeout(this.writeTimer);
         this.writeTimer = null;
         this.editors = this.renderer = this.structure = this.unsubscribe = this.listeners = this.model = this.view = this.fetching = this.loading = this.progress = null;
-        this.reading = this.incomplete = false;
+        this.reading = this.incomplete = this.errorsFilterWaits = false;
+        this.received = 0;
         this.config = JSON.parse(this.configTarget.textContent || "{}");
         this.i18n = this.config.i18n || {};
         // A page restored from Turbo's cache has the grid drawn already
@@ -63,8 +64,12 @@ export default class SheetComponentController extends ApplicationController {
                 ":scope > .mensa-sheet__scroller, :scope > .mensa-sheet__status, :scope > .mensa-sheet__loading, :scope > .mensa-sheet__progress, :scope > .mensa-sheet__clipboard, :scope > .mensa-sheet__menu, :scope > .mensa-sheet__error-messages, :scope > .mensa-sheet__filters, :scope > .mensa-sheet__filter",
             )
             .forEach((element) => element.remove());
-        // Before the rows are there, or while they load, it's the filter the sheet starts with once they're in
-        this.element.filterErrors = (on) => (this.view && !this.reading ? this.filterErrors(on) : (this.config.filterErrors = !!on));
+        // Before the rows are there, or while they load, it's the filter the sheet starts with once they're in;
+        // after a load that failed partway it stays off
+        this.element.filterErrors = (on) => {
+            if (this.view && !this.reading && !this.incomplete) this.filterErrors(on);
+            else this.config.filterErrors = !!on;
+        };
         // Whether rows are being read from the url
         Object.defineProperty(this.element, "loading", { get: () => this.reading, configurable: true });
         // A column's hint and class, from the page: before the rows are there, on what the model starts from
@@ -139,23 +144,28 @@ export default class SheetComponentController extends ApplicationController {
     // be edited, from the first line with rows; each later one is appended
     // (as rows given, not undone) and its errors added, a counter under the
     // grid saying how many are in, and the page told (a bubbling
-    // mensa:sheet-rows, detail: {loaded, total}). After the last the counter
+    // mensa:sheet-rows, detail: {loaded, total}: loaded the rows received, not
+    // the rows the sheet has after the user's inserts and deletes). A line
+    // with neither rows nor a total is skipped. After the last the counter
     // goes, the empty row below the last shows, filters and sorting come on
-    // (and filter_errors applies), the whole sheet is written to the input and
-    // mensa:sheet-loaded is sent. A load that fails partway says so under the
-    // rows that came, which stay: changes to them can be saved, the whole
-    // sheet's input stays empty.
+    // (and filter_errors applies, once a cell being typed in is closed), the
+    // whole sheet is written to the input and mensa:sheet-loaded is sent. A
+    // load that fails partway says so under the rows that came, which stay:
+    // changes to them can be saved, the whole sheet's input stays empty, and
+    // filters and sorting stay off (an order of some of the rows is no order).
     async loadLines(response, fetching) {
         let total = null;
         let model = null;
         try {
             for await (const line of readLines(response.body)) {
                 if (fetching.signal.aborted) return;
-                if (line && !("rows" in line) && Number.isFinite(line.total)) {
-                    total = line.total;
+                // A line of rows; or of the total; anything else (another key, a total of null) isn't for the sheet
+                const object = line !== null && typeof line === "object" && !Array.isArray(line);
+                if (!object || !("rows" in line)) {
+                    if (object && Number.isFinite(line.total)) total = line.total;
                     continue;
                 }
-                if (!Array.isArray(line?.rows)) throw new Error("the rows are missing");
+                if (!Array.isArray(line.rows)) throw new Error("the rows are missing");
                 if (model) {
                     this.appendLine(line, total);
                     continue;
@@ -184,6 +194,7 @@ export default class SheetComponentController extends ApplicationController {
     startLines(model, errors, total) {
         this.loading.remove();
         this.incomplete = true;
+        this.received = model.rows.length;
         try {
             this.start(model, errors, { loaded: true });
         } finally {
@@ -196,14 +207,16 @@ export default class SheetComponentController extends ApplicationController {
     // again only where that shows (the rows in view, the grid's height).
     appendLine(line, total) {
         this.model.appendRows(line.rows);
+        this.received += line.rows.length;
         const errors = this.readErrors(line.errors);
         for (const rowId in errors) this.errors[rowId] = { ...this.errors[rowId], ...errors[rowId] };
         this.render();
         this.rowsRead(total);
     }
 
+    // How many rows were received: the user's inserts and deletes meanwhile aren't counted.
     rowsRead(total) {
-        const loaded = this.model.rows.length;
+        const loaded = this.received;
         const number = (n) => formatValue("number", n, this.model.locale);
         const text = total === null
             ? (this.i18n.rows_loaded || "%{loaded} rows").replace("%{loaded}", number(loaded))
@@ -218,7 +231,11 @@ export default class SheetComponentController extends ApplicationController {
         this.progress = null;
         // The empty row below the last, and the rows it may have let in view
         this.renderer.invalidate();
-        if (this.config.filterErrors && this.hasErrors()) this.filterErrors(true);
+        if (this.config.filterErrors && this.hasErrors()) {
+            // Not while a cell is typed in: that would save it and close it under the user's hands
+            if (this.editing) this.errorsFilterWaits = true;
+            else this.filterErrors(true);
+        }
         this.renderFilterBar();
         this.render();
         this.writeInput();
@@ -355,7 +372,7 @@ export default class SheetComponentController extends ApplicationController {
         this.listeners.forEach(([target, name, listener, capture]) => target.addEventListener(name, listener, capture));
 
         this.unsubscribe = this.model.onChange((change) => this.changed(change));
-        if (this.config.filterErrors && !this.reading && this.errorRowIds().length) this.view.setErrorsFilter(this.errorRowIds());
+        if (this.config.filterErrors && !this.reading && !this.incomplete && this.errorRowIds().length) this.view.setErrorsFilter(this.errorRowIds());
         this.renderFilterBar();
         this.announcedColumns = null;
         // Rows loaded from the url come after the page's scripts: the page is told before the first draw,
@@ -847,6 +864,7 @@ export default class SheetComponentController extends ApplicationController {
 
         const range = this.range();
         // While rows load none is added past the last: what's below it isn't pasted
+        const rows = grid.length;
         let cut = 0;
         if (this.incomplete && grid.length > 1 && range.top + grid.length > this.view.length) {
             const room = Math.max(this.view.length - range.top, 0);
@@ -854,10 +872,12 @@ export default class SheetComponentController extends ApplicationController {
             grid.length = room;
             if (!grid.length) return this.say(this.notFitted(cut));
         }
-        // Cut, it's pasted from the range's top left cell: what's left isn't a value to fill it with
-        const at = cut ? { row: range.top, col: range.left } : range;
+        // Cut (even when only blank cells were), it's pasted from the range's top left cell: what's left isn't a
+        // value to fill it with
+        const truncated = grid.length < rows;
+        const at = truncated ? { row: range.top, col: range.left } : range;
         const { skipped } = this.model.paste(at, grid, { rows: this.view });
-        const fill = grid.length === 1 && grid[0].length === 1;
+        const fill = !truncated && grid.length === 1 && grid[0].length === 1;
         if (!fill) {
             const width = grid.reduce((max, cells) => Math.max(max, cells.length), 0);
             const bottom = Math.max(Math.min(range.top + grid.length - 1, this.lastRow), range.top);
@@ -901,6 +921,7 @@ export default class SheetComponentController extends ApplicationController {
     // Only the rows with an error now (on), until it's turned on again; off
     // when no row has one.
     filterErrors(on) {
+        this.errorsFilterWaits = false;
         const ids = this.errorRowIds();
         this.filtersChanged(() => this.view.setErrorsFilter(on && ids.length ? ids : null));
     }
@@ -968,8 +989,8 @@ export default class SheetComponentController extends ApplicationController {
     renderFilterBar() {
         const { element, errors, shown, clear } = this.filterBar;
         const filtered = this.view.filtered;
-        // Not while rows load: it would miss the rows still to come
-        errors.hidden = !(this.view.errorsFiltered || this.hasErrors()) || this.reading;
+        // Not while rows load, nor after a load that failed partway: it would miss the rows still to come
+        errors.hidden = !(this.view.errorsFiltered || this.hasErrors()) || this.reading || this.incomplete;
         errors.setAttribute("aria-pressed", this.view.errorsFiltered ? "true" : "false");
         shown.hidden = clear.hidden = !filtered;
         if (filtered) {
@@ -992,5 +1013,15 @@ export default class SheetComponentController extends ApplicationController {
 
     commit() {
         this.editors.commit();
+    }
+
+    // A cell's field closed (saved or cancelled): the errors filter that waited
+    // for it applies, after what closed it (Enter going down, a click) is done.
+    fieldClosed() {
+        if (!this.errorsFilterWaits) return;
+        queueMicrotask(() => {
+            if (!this.errorsFilterWaits || !this.view || this.editing) return;
+            this.filterErrors(true);
+        });
     }
 }

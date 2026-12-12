@@ -1730,6 +1730,109 @@ class SheetTest < ApplicationSystemTestCase
     assert_selector ".mensa-sheet__status", text: "2 cells didn't fit"
   end
 
+  test "a paste cut off at the rows loaded so far, its cut rows blank, isn't a fill of the selection" do
+    visit sheet_url(url: 1, lines: 1, rows: 20, line: 2, slow: 1)
+
+    assert_cell 0, 0, "Question 1"
+    pasted = evaluate_script(<<~'JS')
+      (() => {
+        const element = document.querySelector("mensa-sheet")
+        const sheet = window.Stimulus.getControllerForElementAndIdentifier(element, "mensa-sheet")
+        const loaded = sheet.model.rows.length
+        sheet.selectRange({ row: loaded - 1, col: 1 }, { row: loaded - 1, col: 0 })
+        sheet.focusGrid()
+        const data = new DataTransfer()
+        data.setData("text/plain", "a\n\t")
+        const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true })
+        Object.defineProperty(event, "clipboardData", { value: data })
+        sheet.grid.dispatchEvent(event)
+        const row = sheet.model.rows[loaded - 1]
+        return [loaded, row.question, row.price]
+      })()
+    JS
+    loaded, question, price = pasted
+    assert_equal ["a", loaded], [question, price]
+  end
+
+  test "an extra column's type can't be changed while rows load" do
+    visit sheet_url(url: 1, lines: 1, rows: 20, line: 2, slow: 1, extra: 1)
+
+    assert_cell 0, 0, "Question 1"
+    open_column_menu 0
+    choose_in_menu "Insert column right"
+    open_column_menu 1
+    assert_selector ".mensa-sheet__menu [role='group'] button[aria-disabled='true']", text: "Number"
+    type :escape
+
+    assert_no_selector ".mensa-sheet__progress", wait: 10
+    open_column_menu 1
+    assert_no_selector ".mensa-sheet__menu [role='group'] button[aria-disabled]"
+    choose_in_menu "Number"
+    assert_equal "number", evaluate_script("document.querySelector('mensa-sheet').columns()[1].type")
+  end
+
+  test "the errors filter waits for a cell being typed in when the last row comes" do
+    visit sheet_url(url: 1, lines: 1, rows: 20, line: 2, slow: 1, wrong: 3, filter_errors: 1)
+
+    assert_cell 0, 0, "Question 1"
+    cell(0, 0).click
+    type "x"
+    assert_selector ".mensa-sheet__editor"
+    typed = "x"
+    "abcdefghijklmn".each_char do |char|
+      sleep 0.2
+      type char
+      typed += char
+    end
+    assert_no_selector ".mensa-sheet__progress", wait: 10
+    assert_equal typed, find(".mensa-sheet__editor").value
+    assert_selected 0, 0
+
+    type :enter
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='3']"
+    assert_cell 0, 0, "fout"
+    execute_script("document.querySelector('mensa-sheet').filterErrors(false)")
+    assert_cell 0, 0, typed
+  end
+
+  test "after a load fails partway, filters and sorting stay off" do
+    visit sheet_url(url: 1, lines: 1, rows: 3000, fail_after: 2, wrong: 3, filter_errors: 1)
+
+    assert_selector ".mensa-sheet [role='alert']", text: "The rows couldn't be loaded"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='201']"
+    assert_no_selector ".mensa-sheet__filters-errors", visible: true
+    execute_script("document.querySelector('mensa-sheet').filterErrors(true)")
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='201']"
+    open_column_menu 0
+    assert_selector ".mensa-sheet__menu button[aria-disabled='true']", text: "Filter…"
+    assert_selector ".mensa-sheet__menu button[aria-disabled='true']", text: "Sort ascending"
+  end
+
+  test "lines with neither rows nor a total are skipped" do
+    visit sheet_url(url: 1, lines: 1, rows: 250, odd: 1)
+
+    assert_no_selector ".mensa-sheet__progress", wait: 10
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='252']"
+    assert_equal [250, 250], evaluate_script("window.sheetRowEvents").last
+  end
+
+  test "counts the rows received, also when rows are deleted while loading" do
+    visit sheet_url(url: 1, lines: 1, rows: 20, line: 2, slow: 1)
+
+    assert_cell 0, 0, "Question 1"
+    execute_script(<<~JS)
+      (() => {
+        const element = document.querySelector("mensa-sheet")
+        const sheet = window.Stimulus.getControllerForElementAndIdentifier(element, "mensa-sheet")
+        sheet.model.deleteRows(["1"])
+      })()
+    JS
+    assert_no_selector ".mensa-sheet__progress", wait: 10
+    events = evaluate_script("window.sheetRowEvents")
+    assert_equal [20, 20], events.last
+    assert_equal (1..10).map { |n| [n * 2, 20] }, events
+  end
+
   private
 
   def sheet_column_events

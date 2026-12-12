@@ -294,15 +294,19 @@ export class SheetEditors {
     // the empty row below the last adds a row.
     commit() {
         const open = this.close();
-        if (!open || open.field.value === open.original) return;
-
-        const column = this.model.columns[open.col];
-        const data = this.sheet.rowAt(open.row);
-        if (!column) return;
-        const change = { rowId: data ? data.id : null, key: column.key };
-        if (open.kind === "select") change.value = open.values[open.field.value];
-        else change.text = open.field.value;
-        this.model.setCells([change], this.addAt());
+        if (!open) return;
+        try {
+            if (open.field.value === open.original) return;
+            const column = this.model.columns[open.col];
+            const data = this.sheet.rowAt(open.row);
+            if (!column) return;
+            const change = { rowId: data ? data.id : null, key: column.key };
+            if (open.kind === "select") change.value = open.values[open.field.value];
+            else change.text = open.field.value;
+            this.model.setCells([change], this.addAt());
+        } finally {
+            this.sheet.fieldClosed?.();
+        }
     }
 
     // Where a row added by an edit in the empty row goes.
@@ -311,7 +315,7 @@ export class SheetEditors {
     }
 
     cancel() {
-        this.close();
+        if (this.close()) this.sheet.fieldClosed?.();
     }
 
     close() {

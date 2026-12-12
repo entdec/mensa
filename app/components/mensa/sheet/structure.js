@@ -184,8 +184,8 @@ export class SheetStructure {
         const t = this.i18n;
         const key = column.key;
         const items = [];
-        // While rows load, sorting and filters would miss those still to come
-        const disabled = this.sheet.reading;
+        // While rows load (or after a load that failed partway), sorting and filters would miss those still to come
+        const disabled = this.sheet.reading || this.sheet.incomplete;
         if (this.sortable) {
             items.push(
                 { label: t.sort_ascending || "Sort ascending", action: () => this.sortBy(key, "asc"), disabled },
@@ -213,6 +213,8 @@ export class SheetStructure {
                         label: t[`type_${type}`] || type,
                         checked: column.type === type,
                         action: () => this.model.retypeColumn(key, type),
+                        // Rows appended after would keep the old type's values
+                        disabled: this.sheet.reading,
                     })),
                 },
             );

@@ -37,7 +37,13 @@
   the empty row below the last and pasting past the rows loaded wait for the
   last row, as does the whole sheet's input (`submit: :changes` saves the
   changes made so far). A load that breaks off partway keeps the rows that
-  came. A response that isn't JSON lines is read as before.
+  came, with filters and sorting still off; `order` then lists only the rows
+  received. An extra column's type can't be changed while rows load; with
+  `filter_errors: true` a cell being typed in when the last line arrives
+  stays open, the filter applying when it closes. `detail.loaded` and the
+  counter count the rows received, not the rows after the user's inserts
+  and deletes. Lines with neither rows nor a numeric total are skipped. A
+  response that isn't JSON lines is read as before.
 - A sheet stays quick at 400,000 rows: editing (also with an error on every
   row), deleting many rows or a column and their undo, and what's submitted.
 - `element.flush()` saves a cell being edited and writes the sheet's input
