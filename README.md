@@ -572,6 +572,29 @@ keeps stepping through the same table. Mensa finds the controller through the
 app's routes, so rows that link to a page whose controller doesn't include the
 concern keep short links.
 
+### Until the rows arrive
+
+A table's rows come in a request of their own, as what it shows (its view,
+filters, order and columns) is kept in the browser. Until they arrive the
+table shows a placeholder: its columns' names over rows of grey bars, so the
+page has the table's shape and doesn't jump when the rows come. The browser
+remembers how many rows each table had, and the placeholder has that many
+the next time (ten the first time).
+
+The placeholder isn't a `<table>`: it's hidden from screen readers and can't
+be clicked, and tests or scripts that wait for `tbody tr` don't find it. Its
+header is the table's default columns, so someone who rearranged or hid
+columns sees their own once the rows arrive. The bars' shimmer stops for
+`prefers-reduced-motion`. To leave the table empty until its rows arrive:
+
+```ruby
+Mensa.configure do |config|
+  config.placeholder = false
+end
+```
+
+The dummy app's `/slow_users` takes a second to load, to see it.
+
 ### Fast
 
 Mensa selects only the data it needs, based on the columns. Sometimes it needs additional columns to do it's work, but you don't want them displayed. This can be done by adding `internal true` to the column definition, or shorter: use `internal` instead. If your table scope joins an association, Mensa also auto-adds the foreign key column as internal when it is needed.

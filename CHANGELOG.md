@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Until a table's rows arrive it shows a placeholder: its columns' names over
+  rows of bars, as many as the browser last saw for that table (ten the
+  first time), so the page doesn't jump when they come. Not a `<table>`, so
+  what waits for `tbody tr` doesn't find it. `config.placeholder = false`
+  leaves the table empty until then.
 - A table's rows render a third faster (a page of 20 users 18.7 ms to 13.3 ms,
   of customers 16.5 ms to 10.7 ms), with the same HTML:
   - a row renders its cells itself, rather than a component per cell

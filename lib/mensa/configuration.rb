@@ -167,6 +167,9 @@ module Mensa
     option :search, default: :basic
     # Explain the table's features the first time a user sees them (and on ?)
     option :tour, default: true
+    # Until a table's rows arrive, show its columns over rows of bars, as many
+    # as the browser last saw. false leaves it empty until then.
+    option :placeholder, default: true
     # Default options for Mensa::Verifier (and so `rails mensa:verify`), called
     # with the table class. Return a hash with any of user:, account:,
     # context: (Current attributes), params: and label:, or an array of them

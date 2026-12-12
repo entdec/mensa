@@ -20,6 +20,8 @@ export default class TableComponentController extends ApplicationController {
         "saveSplit",
         "eyeButton",
         "pane",
+        "placeholder",
+        "placeholderRow",
     ];
     static outlets = ["mensa-filter-pill-list", "mensa-column-customizer"];
     static values = {
@@ -35,6 +37,7 @@ export default class TableComponentController extends ApplicationController {
     connect() {
         super.connect();
 
+        this.sizePlaceholder();
         this.frameLoadFallback = setTimeout(() => this.loadFrame(), 100);
         this.scrollLeft = 0;
 
@@ -54,6 +57,52 @@ export default class TableComponentController extends ApplicationController {
         }
         this.element.removeEventListener("mensa:layout", this.layoutHandler);
         this.resizeObserver?.disconnect();
+    }
+
+    // --- The placeholder, until the rows arrive ---
+
+    // As many rows as this table had the last time, so it takes the room
+    // its rows will
+    sizePlaceholder() {
+        if (!this.hasPlaceholderTarget) return;
+        const remembered = parseInt(this.readStorage(this.rowCountStorageKey), 10);
+        if (!Number.isFinite(remembered)) return;
+
+        const rows = this.placeholderRowTargets;
+        const wanted = Math.min(Math.max(remembered, 1), 100);
+        rows.slice(wanted).forEach((row) => row.remove());
+        for (let index = rows.length; index < wanted; index++) {
+            const row = rows[index % rows.length].cloneNode(true);
+            rows[0].parentElement.appendChild(row);
+        }
+    }
+
+    // Remembers how many rows came, for the placeholder the next time
+    rememberRowCount() {
+        if (!this.hasTurboFrameTarget || this.hasPlaceholderTarget) return;
+        const rows = this.turboFrameTarget.querySelectorAll("table tbody tr").length;
+        this.writeStorage(this.rowCountStorageKey, String(rows));
+    }
+
+    get rowCountStorageKey() {
+        return `mensa:rows:${this.storageKeyValue || this.nameValue}`;
+    }
+
+    // Storage may be off limits (private browsing, a sandboxed frame)
+    readStorage(key) {
+        try {
+            return window.localStorage.getItem(key);
+        } catch {
+            return null;
+        }
+    }
+
+    writeStorage(key, value) {
+        try {
+            window.localStorage.setItem(key, value);
+        } catch {
+            // Without storage the placeholder keeps its default rows
+        }
     }
 
     // --- The rows' places (mensa:rows) ---

@@ -5,6 +5,7 @@ Rails.application.routes.draw do
   resources :plain_pages, only: :show
   resources :accounts, only: %i[index show]
   resources :search_only_users, only: :index
+  resources :slow_users, only: :index
   resources :headerless_users, only: :index
   resources :scoped_users, only: :index
   resources :customer_users, only: :index

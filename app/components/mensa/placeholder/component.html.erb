@@ -1,0 +1,22 @@
+<div class="mensa-table__placeholder" data-mensa-table-target="placeholder" aria-hidden="true" inert>
+  <div class="mensa-table__placeholder-table">
+    <% if table.show_header? %>
+      <div class="mensa-table__placeholder-header">
+        <div class="mensa-table__placeholder-row">
+          <% leading_cells.times do %><div class="mensa-table__placeholder-cell mensa-table__placeholder-cell--narrow"></div><% end %>
+          <% columns.each do |column| %><div class="mensa-table__placeholder-cell"><%= column.human_name %></div><% end %>
+          <% trailing_cells.times do %><div class="mensa-table__placeholder-cell mensa-table__placeholder-cell--narrow"></div><% end %>
+        </div>
+      </div>
+    <% end %>
+    <div class="mensa-table__placeholder-rows">
+      <% ROWS.times do |row| %>
+        <div class="mensa-table__placeholder-row" data-mensa-table-target="placeholderRow">
+          <% leading_cells.times do %><div class="mensa-table__placeholder-cell mensa-table__placeholder-cell--narrow"></div><% end %>
+          <% columns.each_index do |index| %><div class="mensa-table__placeholder-cell"><span class="mensa-table__placeholder-bar" style="width: <%= width(row + index) %>%"></span></div><% end %>
+          <% trailing_cells.times do %><div class="mensa-table__placeholder-cell mensa-table__placeholder-cell--narrow"></div><% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>

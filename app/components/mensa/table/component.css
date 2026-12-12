@@ -28,7 +28,7 @@
         @apply cursor-wait;
     }
 
-    turbo-frame[aria-busy] > * {
+    turbo-frame[aria-busy] > *:not(.mensa-table__placeholder) {
         @apply opacity-50 grayscale pointer-events-none;
     }
 
@@ -36,6 +36,82 @@
         content: "";
         @apply absolute inset-0 z-10 bg-gray-50/30 dark:bg-gray-900/50;
         pointer-events: all;
+    }
+
+    /* The placeholder says it's loading by itself */
+    turbo-frame[aria-busy]:has(> .mensa-table__placeholder)::after {
+        content: none;
+    }
+}
+
+/* Until the rows arrive: the columns' names over rows of bars, with a
+   table's layout (a column as wide as its name asks) and the rows' and the
+   header's heights, so the page doesn't jump when they do */
+.mensa-table__placeholder {
+    @apply overflow-hidden select-none;
+}
+
+.mensa-table__placeholder-table {
+    @apply w-full;
+    display: table;
+}
+
+.mensa-table__placeholder-header {
+    @apply bg-gray-100 dark:bg-gray-700;
+    display: table-header-group;
+}
+
+.mensa-table__placeholder-rows {
+    display: table-row-group;
+}
+
+.mensa-table__placeholder-row {
+    display: table-row;
+}
+
+.mensa-table__placeholder-cell {
+    @apply px-2 pt-[5px] pb-1.5 h-5 text-sm leading-5 whitespace-nowrap border-b border-gray-200 dark:border-gray-600;
+    display: table-cell;
+
+    &:first-child {
+        @apply pl-4;
+    }
+
+    &:last-child {
+        @apply pr-4;
+    }
+}
+
+.mensa-table__placeholder-header .mensa-table__placeholder-cell {
+    @apply pt-[7px] pb-2 font-medium text-gray-500 dark:text-gray-400;
+}
+
+.mensa-table__placeholder-cell--narrow {
+    @apply w-7 min-w-7 px-1;
+}
+
+.mensa-table__placeholder-bar {
+    @apply inline-block h-2.5 min-w-8 rounded bg-gray-200 dark:bg-gray-600 align-middle;
+    background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.55) 50%, transparent 100%);
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    animation: mensa-placeholder 1.4s ease-in-out infinite;
+}
+
+@keyframes mensa-placeholder {
+    from {
+        background-position: 200% 0;
+    }
+
+    to {
+        background-position: -200% 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mensa-table__placeholder-bar {
+        animation: none;
+        background-image: none;
     }
 }
 
