@@ -415,6 +415,17 @@ export class SheetModel {
     })
   }
 
+  // Sets a column's hint (its header's title) and className (on its header and cells), known columns too:
+  // what's given is set, null or "" clears it. How a column looks, not its data: not in the undo, not a change.
+  setColumn (key, { hint, className } = {}) {
+    const column = this._columns[this.columnIndex(key)]
+    if (!column) throw new Error(`No column ${key}`)
+
+    const set = (name, value) => { if (isEmpty(value)) delete column[name]; else column[name] = String(value) }
+    if (hint !== undefined) set("hint", hint)
+    if (className !== undefined) set("className", className)
+  }
+
   // Moves a column (known ones too) so it ends up at toIndex.
   moveColumn (key, toIndex) {
     const from = this.columnIndex(key)

@@ -28,6 +28,12 @@ import { SheetEditors, parseForEditors, valueText } from "mensa/components/sheet
 // kept. Above the grid, while some row has an error or rows are filtered, a
 // bar has the errors filter, how many rows are shown and Clear filters; the
 // page turns the errors filter on or off with element.filterErrors(on).
+//
+// Columns take a hint (their header's title) and a class (on their header and
+// cells), from the column's options or the page's element.setColumn(key,
+// {hint, className}). The sheet tells the page its columns (a bubbling
+// mensa:sheet-columns, detail: {columns: [{key, label, type, extra}]}) once
+// drawn (after the rows load, with rows_url:) and whenever they change.
 const WRITE_DELAY = 150;
 
 export default class SheetComponentController extends ApplicationController {
@@ -51,6 +57,8 @@ export default class SheetComponentController extends ApplicationController {
             .forEach((element) => element.remove());
         // Before the rows are there it's the filter the sheet starts with
         this.element.filterErrors = (on) => (this.view ? this.filterErrors(on) : (this.config.filterErrors = !!on));
+        // A column's hint and class, from the page: before the rows are there, on what the model starts from
+        this.element.setColumn = (key, attributes) => this.setColumn(key, attributes);
         if (this.config.rowsUrl) this.load(this.config.rowsUrl);
         else this.start(new SheetModel(this.modelOptions({ rows: this.config.rows || [] })), this.config.errors);
     }
@@ -114,6 +122,34 @@ export default class SheetComponentController extends ApplicationController {
         return element;
     }
 
+    // A column's hint and className (see the model's setColumn), drawn again at once.
+    setColumn(key, attributes) {
+        // While the rows load there's no model: the config's column is what it will start from
+        const target = this.model ? null : (this.config.columns || []).find((column) => column.key === key);
+        if (!this.model && !target) throw new Error(`No column ${key}`);
+        if (target) {
+            for (const name of ["hint", "className"]) {
+                const value = attributes?.[name];
+                if (value === undefined) continue;
+                if (value === null || value === "") delete target[name];
+                else target[name] = String(value);
+            }
+            return;
+        }
+        this.model.setColumn(key, attributes);
+        this.renderer.invalidate();
+        this.render();
+    }
+
+    // Tells the page the columns, when they differ from what it was last told: a bubbling mensa:sheet-columns.
+    announceColumns() {
+        const columns = this.model.columnsJSON();
+        const signature = JSON.stringify(columns);
+        if (signature === this.announcedColumns) return;
+        this.announcedColumns = signature;
+        this.element.dispatchEvent(new CustomEvent("mensa:sheet-columns", { bubbles: true, detail: { columns } }));
+    }
+
     // The sheet, drawn and listening, on its model and the app's errors.
     start(model, errors) {
         this.model = model;
@@ -169,6 +205,9 @@ export default class SheetComponentController extends ApplicationController {
         this.render();
         // Rows given without ids are submitted with the ids the model gave them
         this.writeInput();
+        // A frame later: a page's module script that listens may run just after this connects
+        this.announcedColumns = null;
+        this.announceFrame = requestAnimationFrame(() => this.model === model && this.announceColumns());
     }
 
     disconnect() {
@@ -180,6 +219,7 @@ export default class SheetComponentController extends ApplicationController {
         this.unsubscribe?.();
         this.renderer?.disconnect();
         cancelAnimationFrame(this.sayFrame);
+        cancelAnimationFrame(this.announceFrame);
         this.status?.remove();
         this.clipboard?.remove();
         this.filterBar?.element.remove();
@@ -201,9 +241,11 @@ export default class SheetComponentController extends ApplicationController {
     changed() {
         this.say("");
         this.clearEditedErrors();
+        this.dropFiltersOfDeletedColumns();
         this.renderFilterBar();
         this.render();
         this.scheduleWrite();
+        this.announceColumns();
     }
 
     // The app's errors, {row id: {column key: message, _row: message}}, each
@@ -687,6 +729,8 @@ export default class SheetComponentController extends ApplicationController {
     // The selected cell stays on its row when that's still shown, else it
     // goes to the first row.
     filtersChanged(change) {
+        // A field open is saved into its own row before the rows shown change
+        this.commit();
         const { focus } = this.selection;
         const id = this.rowAt(focus.row)?.id;
         change();
@@ -694,6 +738,13 @@ export default class SheetComponentController extends ApplicationController {
         this.renderFilterBar();
         const index = id === undefined ? -1 : this.view.displayIndex(this.model.rowIndex(id));
         this.select(index >= 0 ? index : 0, focus.col);
+    }
+
+    // A column deleted takes its filter with it: no filter stays on that hides rows and can't be seen. Undoing
+    // the delete doesn't bring it back.
+    dropFiltersOfDeletedColumns() {
+        const gone = this.view.columnFilterKeys.filter((key) => this.model.columnIndex(key) < 0);
+        if (gone.length) this.filtersChanged(() => gone.forEach((key) => this.view.setColumnFilter(key, null)));
     }
 
     filterBarTarget() {

@@ -14,6 +14,7 @@
 # ?changes=1 makes the sheet submit only what changed (every row has an id then),
 # read back with Mensa::Sheet.parse_changes and shown as it was read.
 # ?frozen=1 freezes the question column, ?frozen=2 the price column too.
+# ?hint=1 gives the question column a hint (its header's title).
 # ?filter_errors=1 starts the sheet showing only the rows with errors.
 # Saved, the sheet is shown again with the columns and rows parse returned, so
 # extra columns stay.
@@ -91,10 +92,12 @@ class SheetsController < ApplicationController
 
   def columns
     return [] if params[:no_columns].present?
-    return [{key: "question", label: "Question", type: :text, required: true, frozen: params[:frozen].to_i >= 1}] if params[:one_column].present?
+    question = {key: "question", label: "Question", type: :text, required: true, frozen: params[:frozen].to_i >= 1}
+    question[:hint] = "Asked first" if params[:hint].present?
+    return [question] if params[:one_column].present?
 
     columns = [
-      {key: "question", label: "Question", type: :text, required: true, frozen: params[:frozen].to_i >= 1},
+      question,
       {key: "price", label: "Price", type: :number, frozen: params[:frozen].to_i >= 2},
       {key: "due", label: "Due", type: :date}
     ]

@@ -1393,6 +1393,158 @@ class SheetTest < ApplicationSystemTestCase
 
   private
 
+  test "a column's hint is its header's title" do
+    visit sheet_url(hint: 1)
+
+    assert_equal "Asked first", find(".mensa-sheet th[data-col='0']")[:title]
+    assert_equal "", find(".mensa-sheet th[data-col='1']")[:title].to_s
+  end
+
+  test "the page sets a column's class, on its header and cells, as its label changes, undone too" do
+    visit sheet_url(extra: 1)
+
+    open_column_menu 2
+    choose_in_menu "Insert column right"
+    cell(0, 3).click
+    type "x", :enter
+    assert_no_selector ".mensa-sheet .shouty"
+
+    rename_column 3, "NOTE"
+    assert_selector ".mensa-sheet th[data-col='3'].shouty"
+    assert_selector ".mensa-sheet td.shouty[data-col='3']", count: 4
+    assert_selector ".mensa-sheet .shouty", count: 5
+
+    rename_column 3, "Note"
+    assert_no_selector ".mensa-sheet .shouty"
+
+    cell(0, 3).click
+    type [:control, "z"]
+    assert_selector ".mensa-sheet th[data-col='3'].shouty"
+    assert_selector ".mensa-sheet td.shouty[data-col='3']", count: 4
+
+    click_button "Save"
+    assert_equal({"key" => "column_4", "label" => "NOTE", "type" => "text", "extra" => true}, result["columns"].last)
+  end
+
+  test "the sheet tells the page its columns once drawn, and when they change" do
+    visit sheet_url(extra: 1)
+    assert_equal [["Question", "Price", "Due"]], sheet_column_events
+
+    open_column_menu 2
+    choose_in_menu "Insert column right"
+    rename_column 3, "Note"
+    open_column_menu 3
+    choose_in_menu "Number"
+    open_column_menu 3
+    choose_in_menu "Move left"
+    expected = [
+      ["Question", "Price", "Due"],
+      ["Question", "Price", "Due", "Column 4"],
+      ["Question", "Price", "Due", "Note"],
+      ["Question", "Price", "Due", "Note"],
+      ["Question", "Price", "Note", "Due"]
+    ]
+    assert_equal expected, sheet_column_events
+
+    open_column_menu 2
+    choose_in_menu "Delete column"
+    assert_equal expected + [["Question", "Price", "Due"]], sheet_column_events
+    type [:control, "z"]
+    assert_equal expected + [["Question", "Price", "Due"], ["Question", "Price", "Note", "Due"]], sheet_column_events
+    type [:control, :shift, "z"]
+    assert_equal 8, sheet_column_events.size
+
+    # Editing a cell isn't a change of columns
+    cell(0, 0).click
+    type "Edited", :enter
+    assert_equal 8, sheet_column_events.size
+  end
+
+  test "the sheet tells the page its columns after loading its rows, with their types" do
+    visit sheet_url(url: 1, rows: 3)
+
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='5']"
+    assert_equal [["Question", "Price", "Due"]], sheet_column_events
+    assert_equal [{"key" => "question", "label" => "Question", "type" => "text"}, {"key" => "price", "label" => "Price", "type" => "number"},
+      {"key" => "due", "label" => "Due", "type" => "date"}], evaluate_script("window.lastSheetColumns")
+  end
+
+  test "a filter changed from the page while a field is open commits the field into its own row first" do
+    visit sheet_url(url: 1, rows: 3, wrong: 2)
+
+    cell(1, 0).click
+    type :f2
+    assert_selector ".mensa-sheet__editor"
+    find(".mensa-sheet__editor").send_keys "Typed"
+    execute_script("document.querySelector('mensa-sheet').filterErrors(true)")
+
+    assert_no_selector ".mensa-sheet__editor"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='3']"
+    execute_script("document.querySelector('mensa-sheet').filterErrors(false)")
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='5']"
+    assert_cell 0, 0, "Question 1"
+    assert_cell 1, 0, "foutTyped"
+    assert_cell 2, 0, "Question 3"
+  end
+
+  test "deleting a column drops its filter, so no rows stay hidden" do
+    visit sheet_url(extra: 1)
+
+    open_column_menu 2
+    choose_in_menu "Insert column right"
+    cell(0, 3).click
+    type "kept", :enter
+    open_column_menu 3
+    choose_in_menu "Filter…"
+    within(".mensa-sheet__filter") { uncheck "kept" }
+    type :escape
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='4']"
+
+    open_column_menu 3
+    accept_confirm("This column has data. Delete it anyway?") { choose_in_menu "Delete column" }
+    assert_no_selector ".mensa-sheet th[data-col='3']"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='5']"
+    assert_no_selector ".mensa-sheet__filters-clear", visible: true
+    assert_no_selector ".mensa-sheet__filter-mark"
+
+    type [:control, "z"]
+    assert_selector ".mensa-sheet th[data-col='3']"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='5']"
+    assert_no_selector ".mensa-sheet__filter-mark"
+  end
+
+  test "a column's menu never ends with a separator nor has two in a row" do
+    [{one_column: 1}, {one_column: 1, sortable: 0}, {one_column: 1, extra: 1}, {frozen: 2}, {frozen: 2, one_column: 1, extra: 1}].each do |options|
+      visit sheet_url(options)
+      last = column_labels.size - 1
+      (0..last).each do |col|
+        open_column_menu col
+        roles = menu_roles
+        assert_not_equal "separator", roles.first, "#{options}, column #{col}: #{roles}"
+        assert_not_equal "separator", roles.last, "#{options}, column #{col}: #{roles}"
+        assert_no_match(/separator,separator/, roles.join(","), "#{options}, column #{col}: #{roles}")
+        type :escape
+        assert_no_selector ".mensa-sheet__menu"
+      end
+    end
+  end
+
+  def sheet_column_events
+    evaluate_script("window.sheetColumnEvents")
+  end
+
+  def rename_column(col, label)
+    find(".mensa-sheet th[data-col='#{col}']").double_click
+    field = find(".mensa-sheet th[data-col='#{col}'] input")
+    field.fill_in with: label
+    field.send_keys :enter
+    assert_no_selector ".mensa-sheet th input"
+  end
+
+  def menu_roles
+    evaluate_script("Array.from(document.querySelector('.mensa-sheet__menu').children).map((e) => e.getAttribute('role') || e.tagName)")
+  end
+
   def stored_widths
     evaluate_script("JSON.parse(localStorage.getItem('mensa:sheet:list[sheet]') || '{}').widths || {}")
   end

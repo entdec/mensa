@@ -628,6 +628,15 @@ the form submits. The options:
   `columns:` with a frozen column after an unfrozen one raises
   `ArgumentError`. The column menu doesn't move or insert a column into or
   out of them. An extra column may be frozen too.
+- `hint:` and `class_name:` on a column: the hint is its header's `title`,
+  the class goes on its header and every cell. The page can set them as well,
+  on any column, with `element.setColumn(key, {hint, className})` (`null`
+  clears one). The sheet tells the page its columns with a bubbling
+  `mensa:sheet-columns` (`detail.columns`: `[{key, label, type, extra}]`)
+  once it has drawn (after the rows load, with `rows_url:`) and after every
+  column added, renamed, retyped, moved or deleted, undo and redo included.
+  A page can mark columns by their labels in its listener: it's told again
+  when a label changes. Hint and class aren't submitted.
 - `extra_columns:` (default false) lets the user add, rename, retype and
   delete columns of their own; `extra_types:` (default `[:text]`) are the
   types they may choose. Known columns can be moved, never deleted, renamed or

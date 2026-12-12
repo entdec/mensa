@@ -103,7 +103,7 @@ export class SheetRenderer {
         this.table.setAttribute("aria-colcount", columns.length + 1);
 
         const filtered = (column) => (this.view.columnFilter(column.key) ? 1 : 0);
-        const signature = columns.map((column) => `${column.key}:${column.label}:${column.type}:${column.frozen ? 1 : 0}:${filtered(column)}`).join("|");
+        const signature = columns.map((column) => `${column.key}:${column.label}:${column.type}:${column.frozen ? 1 : 0}:${filtered(column)}:${column.hint || ""}:${column.className || ""}`).join("|");
         if (signature !== this.columnsSignature) {
             this.columnsSignature = signature;
             this.renderHeader(columns);
@@ -197,6 +197,8 @@ export class SheetRenderer {
             th.setAttribute("aria-colindex", col + 2);
             th.dataset.col = col;
             this.freeze(th, col);
+            if (column.hint) th.title = column.hint;
+            if (column.className) th.classList.add(...column.className.split(/\s+/).filter(Boolean));
             const label = document.createElement("span");
             label.className = "mensa-sheet__header-label";
             label.textContent = column.label;
@@ -301,6 +303,7 @@ export class SheetRenderer {
         td.dataset.row = row;
         td.dataset.col = col;
         this.freeze(td, col);
+        if (column.className) td.classList.add(...column.className.split(/\s+/).filter(Boolean));
         if (column.readonly) {
             td.classList.add("mensa-sheet__cell--readonly");
             td.setAttribute("aria-readonly", "true");

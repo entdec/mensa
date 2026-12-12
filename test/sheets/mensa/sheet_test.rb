@@ -37,6 +37,16 @@ module Mensa
       assert_equal false, Sheet::Column.new(key: "q").to_h["frozen"]
     end
 
+    test "a column's hint and class are in its hash, left out when not given" do
+      hash = Sheet::Column.new(key: "q", hint: "Asked first", class_name: "shouty").to_h
+      assert_equal "Asked first", hash["hint"]
+      assert_equal "shouty", hash["className"]
+
+      plain = Sheet::Column.new(key: "q").to_h
+      refute plain.key?("hint")
+      refute plain.key?("className")
+    end
+
     test "frozen columns are a leading run" do
       columns = Sheet.columns([{key: "a", frozen: true}, {key: "b", frozen: true}, {key: "c"}, {key: "d", extra: true}])
       assert_equal [true, true, false, false], columns.map(&:frozen)

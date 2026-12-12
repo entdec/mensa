@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A sheet's columns take a hint (`hint:`, the header's title) and a class
+  (`class_name:`, on the header and every cell), settable from the page with
+  `element.setColumn(key, {hint, className})`, and the sheet tells the page
+  when its columns change (a bubbling `mensa:sheet-columns`, once drawn and
+  after every added, renamed, retyped, moved or deleted column, undo and redo
+  included). Hint and class aren't submitted.
+- A filter changed from the page while a cell is being edited saves the edit
+  into its own row first, and a deleted column's filter goes with it.
 - A sheet filters its rows: by a column's values ("Filter…" in its menu, the
   values as shown with a search field over them) and to the rows with errors
   (above the sheet while a row has one; `filter_errors: true`, or

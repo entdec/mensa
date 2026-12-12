@@ -681,3 +681,37 @@ test("the last column can't be deleted", () => {
   assert.equal(model.columns.length, 1)
   assert.equal(model.canUndo, false)
 })
+
+test("a column's hint and className are kept on it, and left out of toJSON, columnsJSON and changes", () => {
+  const model = new SheetModel({
+    columns: [{ key: "question", label: "Question", type: "text", hint: "Asked first", className: "shouty" }],
+    rows: [{ id: "a", question: "One" }]
+  })
+  model.setCells([{ rowId: "a", key: "question", text: "Two" }])
+
+  assert.equal(column(model, "question").hint, "Asked first")
+  assert.equal(column(model, "question").className, "shouty")
+  const expected = [{ key: "question", label: "Question", type: "text" }]
+  assert.deepEqual(model.toJSON().columns, expected)
+  assert.deepEqual(model.columnsJSON(), expected)
+  assert.deepEqual(Object.keys(model.changes()).sort(), ["added", "changed", "order", "removed"])
+})
+
+test("setColumn sets a column's hint and className, known columns too, outside the undo", () => {
+  const model = sheet()
+  let notified = 0
+  model.onChange(() => notified++)
+
+  model.setColumn("question", { hint: "Asked first", className: "shouty" })
+  assert.equal(column(model, "question").hint, "Asked first")
+  assert.equal(column(model, "question").className, "shouty")
+
+  model.setColumn("question", { className: null })
+  assert.equal(column(model, "question").hint, "Asked first")
+  assert.equal(column(model, "question").className, undefined)
+
+  assert.equal(model.canUndo, false)
+  assert.equal(notified, 0)
+  assert.throws(() => model.setColumn("nope", { hint: "x" }), /No column nope/)
+  assert.deepEqual(model.columnsJSON()[0], { key: "question", label: "Question", type: "text" })
+})

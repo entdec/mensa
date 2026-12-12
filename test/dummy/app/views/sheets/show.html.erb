@@ -1,5 +1,5 @@
-<%= form_with scope: :list, url: sheet_path(request.query_parameters.slice("extra", "no_columns", "one_column", "readonly", "rows", "sortable", "types", "changes", "url", "fail", "wrong", "frozen")), id: "sheet-form", data: {turbo: false}, class: "flex flex-col gap-4" do |f| %>
-  <%= sheet f, :sheet, columns: @columns || columns, rows: (params[:url].present? ? nil : @rows), rows_url: (params[:url].present? ? sheet_rows_path(request.query_parameters.slice("extra", "no_columns", "one_column", "readonly", "rows", "types", "changes", "fail", "wrong", "frozen").merge(format: :json)) : nil), extra_columns: extra_columns?, extra_types: SheetsController::EXTRA_TYPES, sortable: sortable?, submit: (changes? ? :changes : :sheet), errors: @errors || {}, filter_errors: params[:filter_errors].present?, label: "Questions" %>
+<%= form_with scope: :list, url: sheet_path(request.query_parameters.slice("extra", "no_columns", "one_column", "readonly", "rows", "sortable", "types", "changes", "url", "fail", "wrong", "frozen", "hint")), id: "sheet-form", data: {turbo: false}, class: "flex flex-col gap-4" do |f| %>
+  <%= sheet f, :sheet, columns: @columns || columns, rows: (params[:url].present? ? nil : @rows), rows_url: (params[:url].present? ? sheet_rows_path(request.query_parameters.slice("extra", "no_columns", "one_column", "readonly", "rows", "types", "changes", "fail", "wrong", "frozen", "hint").merge(format: :json)) : nil), extra_columns: extra_columns?, extra_types: SheetsController::EXTRA_TYPES, sortable: sortable?, submit: (changes? ? :changes : :sheet), errors: @errors || {}, filter_errors: params[:filter_errors].present?, label: "Questions" %>
 
   <div>
     <%= f.submit "Save", class: "rounded-md px-3.5 py-2.5 bg-blue-600 text-white" %>
@@ -12,6 +12,18 @@
 
 <script type="module">
   import { registerSheetEditor } from "mensa/sheet"
+
+  // A page that marks the columns it doesn't want, as an import editor would: those labelled in capitals get a
+  // class. It keeps the labels of every mensa:sheet-columns it hears.
+  window.sheetColumnEvents = []
+  document.addEventListener("mensa:sheet-columns", (event) => {
+    window.lastSheetColumns = event.detail.columns
+    window.sheetColumnEvents.push(event.detail.columns.map((column) => column.label))
+    for (const column of event.detail.columns) {
+      const shouty = /[A-Z]/.test(column.label) && column.label === column.label.toUpperCase()
+      event.target.setColumn(column.key, { className: shouty ? "shouty" : null })
+    }
+  })
 
   // An editor of the app's: a rating drawn as stars, edited to 3, a pasted digit read
   registerSheetEditor("stars", {
