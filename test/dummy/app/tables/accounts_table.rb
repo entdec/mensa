@@ -25,7 +25,7 @@ class AccountsTable < Mensa::Base
     # A total of its sub-accounts' balances, when it has them
     column(:balance) do
       editable do
-        show ->(account) { account.children.none? }
+        show ->(account) { AccountsTable.leaf?(account) }
       end
     end
     column(:opened_on) do
@@ -59,10 +59,23 @@ class AccountsTable < Mensa::Base
     end
     command :delete do
       key "Ctrl+Delete"
-      show ->(account) { account.children.none? }
+      show ->(account) { AccountsTable.leaf?(account) }
       process { |account| account.destroy! && account.siblings.first }
     end
 
     link { |account| account_path(account) }
+
+    # Whether an account has sub-accounts, selected with the rows rather than
+    # asked for each row. Shown or filtered out alike, as an account with any
+    # can't be deleted.
+    internal :has_children do
+      attribute "EXISTS (SELECT 1 FROM accounts children WHERE children.parent_id = accounts.id)"
+    end
+  end
+
+  # A row's account has has_children; one Mensa finds for a command or an
+  # edit doesn't, so it asks
+  def self.leaf?(account)
+    account.has_attribute?(:has_children) ? !account.has_children : account.children.none?
   end
 end

@@ -581,6 +581,26 @@ column :age do
 end
 ```
 
+A `show` (of an editable cell, a command or an action) is called for every
+row, so one that queries, such as `account.children.none?`, queries once per
+row. Select the answer with the rows instead, as an internal column:
+
+```ruby
+internal :has_children do
+  attribute "EXISTS (SELECT 1 FROM accounts children WHERE children.parent_id = accounts.id)"
+end
+
+command :delete do
+  show ->(account) { account.has_attribute?(:has_children) ? !account.has_children : account.children.none? }
+end
+```
+
+The fallback is for when Mensa finds the record itself, to run a command or
+save an edit: it's found by the table's scope, without the table's columns.
+In a tree, `Row#children?` only says whether a row has children shown, so a
+filter can hide them; that's not enough to know whether one may be deleted.
+The dummy app's `AccountsTable` does this.
+
 ## Sheets
 
 A sheet is a spreadsheet-like editor that is a form field: the user edits rows

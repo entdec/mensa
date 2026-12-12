@@ -87,4 +87,31 @@ class TreeTest < ActiveSupport::TestCase
     assert_equal "Bank", rows["Savings account"]
     assert_nil rows["Assets"]
   end
+
+  test "whether an account may be deleted or its balance edited is known without a query per row" do
+    t = table
+    rows = t.rows
+    balance = t.column(:balance)
+    delete = t.commands.find { it.name == :delete }
+    queries = 0
+    counting = ->(*, payload) { queries += 1 unless payload[:name] == "SCHEMA" || payload[:cached] }
+
+    leaves = ActiveSupport::Notifications.subscribed(counting, "sql.active_record") do
+      rows.select { balance.editable_for?(it.record) && delete.show?(it.record) }.map { it.record.name }
+    end
+    assert_equal 0, queries
+    assert_equal ["Cash", "Current account", "Savings account", "Loans", "Equity"], leaves
+  end
+
+  test "a filter that hides an account's sub-accounts doesn't make it deletable" do
+    t = table(query: "Bank")
+    bank = t.rows.find { it.record.name == "Bank" }
+    assert_not bank.children?
+    assert_not t.commands.find { it.name == :delete }.show?(bank.record)
+  end
+
+  test "an account Mensa finds by itself, for a command, is asked whether it has sub-accounts" do
+    assert_not AccountsTable.leaf?(Account.find(accounts(:bank).id))
+    assert AccountsTable.leaf?(Account.find(accounts(:cash).id))
+  end
 end

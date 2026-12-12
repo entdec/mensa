@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The dummy app's accounts know whether they have sub-accounts with their
+  rows, rather than asking for each row, and the README says how.
+
 - `previous_record` and `next_record` ask the database for a record's
   neighbours in one query (`LAG` and `LEAD` over the table's order), instead
   of loading every row of the table: at 100,000 rows 60 ms instead of 450 ms,
