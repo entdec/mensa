@@ -143,6 +143,40 @@ module AdapterExamples
       assert_equal ["Liabilities", "Loans"], names(accounts(tree_page_size: 5, page: 2))
     end
 
+    test "previous and next follow the table's order, rows without a value last, and its filters" do
+      table = people(order: {city: "asc"})
+      anna, bram = person_class.find_by!(name: "Anna"), person_class.find_by!(name: "bram")
+      assert_equal "100%_done", table.previous_record(anna).name
+      assert_equal "bram", table.next_record(anna).name
+      assert_nil table.next_record(bram)
+
+      filtered = people(order: {name: "asc"}, filters: {city: {operator: "matches", value: "e"}})
+      assert_equal "Anna", filtered.next_record(person_class.find_by!(name: "100%_done")).name
+      assert_nil filtered.previous_record(bram)
+      assert_nil filtered.next_record(bram)
+    end
+
+    test "previous and next in a tree go depth first, through the rows shown" do
+      table = accounts
+      assert_equal "Cash", table.next_record(account_class.find_by!(name: "Savings")).name
+      assert_equal "Cash", table.previous_record(account_class.find_by!(name: "Liabilities")).name
+      assert_equal "Bank", accounts(query: "savings").previous_record(account_class.find_by!(name: "Savings")).name
+    end
+
+    test "previous and next take one query for the neighbours, not every row" do
+      table = people(order: {score: "asc"})
+      cees = person_class.find_by!(name: "Cees")
+      queries = []
+      counting = ->(*, payload) { queries << payload[:sql] unless payload[:name] == "SCHEMA" || payload[:cached] }
+
+      ActiveSupport::Notifications.subscribed(counting, "sql.active_record") do
+        assert_equal "bram", table.previous_record(cees).name
+        assert_equal "Anna", table.next_record(cees).name
+      end
+      assert_equal 1, queries.count { it.include?("LAG(") }
+      assert_operator queries.size, :<=, 3
+    end
+
     test "a JSON key is compared as JSON, a missing one as {}" do
       connection.create_table(:"#{prefix}_documents", force: true) { |t| t.json :config }
       connection.execute(%(INSERT INTO #{prefix}_documents (config) VALUES ('{"params":{"a":"1"}}'), ('{}'), ('{"params":{}}')))

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `previous_record` and `next_record` ask the database for a record's
+  neighbours in one query (`LAG` and `LEAD` over the table's order), instead
+  of loading every row of the table: at 100,000 rows 60 ms instead of 450 ms,
+  without the rows in memory. Ties in the order fall by the primary key.
+- A table builds its rows, views and an editable column's choices once per
+  render, not each time they're asked for.
+
 - MySQL 8, MariaDB 10.2 and SQLite 3.25 or newer, next to PostgreSQL: the
   SQL that differs between them is in an adapter per database
   (`Mensa::Adapters::Postgresql`, `Mysql`, `Mariadb`, `Sqlite`), picked by

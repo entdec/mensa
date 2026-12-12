@@ -59,7 +59,7 @@ module Mensa
           mensa_edit_as: column.edit_as,
           mensa_edit_value: column.edit_value(row.record, value)
         )
-        attributes[:data][:mensa_edit_collection] = column.edit_collection.to_json if column.edit_as == :select
+        attributes[:data][:mensa_edit_collection] = column.edit_collection_json if column.edit_as == :select
       end
       attributes
     end

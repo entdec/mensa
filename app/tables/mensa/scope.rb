@@ -75,7 +75,9 @@ module Mensa
     end
 
     # Returns the next record in the fully filtered/ordered result set.
-    # Pagination is intentionally ignored.
+    # Pagination is intentionally ignored. One query asks for the record's
+    # neighbours (LAG and LEAD over the table's order), rather than loading
+    # every row, and next_record and previous_record share it.
     def next_record(record)
       adjacent_record(record, step: 1)
     end
@@ -99,6 +101,52 @@ module Mensa
     end
 
     def adjacent_record(record, step:)
+      return adjacent_record_in_ruby(record, step:) unless neighbours_in_sql?(record)
+
+      ids = neighbour_ids(record)
+      id = ids && ids[step]
+      return if id.nil?
+
+      scope.reorder(nil).find_by(model.primary_key => id)
+    end
+
+    # The ids before and after the record's, by step, or nil when the table
+    # doesn't show it. The table's order, then the primary key, so ties
+    # always fall the same way.
+    def neighbour_ids(record)
+      @neighbour_ids ||= {}
+      return @neighbour_ids[record.id] if @neighbour_ids.key?(record.id)
+
+      connection = model.connection
+      key = "#{model.quoted_table_name}.#{connection.quote_column_name(model.primary_key)}"
+      window = "OVER (ORDER BY #{[*order_sql(ordered_scope), key].join(", ")})"
+      numbered = ordered_scope.unscope(:order, :limit, :offset)
+        .reselect(Arel.sql("#{key} AS mensa_id, LAG(#{key}) #{window} AS mensa_previous_id, LEAD(#{key}) #{window} AS mensa_next_id"))
+      row = connection.select_one(
+        "SELECT mensa_previous_id, mensa_next_id FROM (#{numbered.to_sql}) mensa_neighbours WHERE mensa_id = #{connection.quote(record.id)}"
+      )
+      @neighbour_ids[record.id] = row && {-1 => row["mensa_previous_id"], 1 => row["mensa_next_id"]}
+    end
+
+    # A relation of a model with one primary key, whose rows are what it
+    # orders: DISTINCT applies after the window, so its rows are found in Ruby
+    def neighbours_in_sql?(record)
+      ordered_scope.is_a?(ActiveRecord::Relation) && model.primary_key.is_a?(String) && record.respond_to?(:id) &&
+        !ordered_scope.distinct_value && order_sql(ordered_scope)
+    end
+
+    # The relation's ORDER BY terms as SQL, nil when one can't be written
+    def order_sql(relation)
+      relation.order_values.map do |order|
+        case order
+        when String then order
+        when Arel::Nodes::Node, Arel::Attributes::Attribute then model.connection.visitor.compile(order)
+        else return nil
+        end
+      end
+    end
+
+    def adjacent_record_in_ruby(record, step:)
       records = ordered_scope.to_a
       index = records.find_index { |candidate| same_record?(candidate, record) }
       return if index.nil?

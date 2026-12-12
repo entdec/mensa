@@ -146,10 +146,17 @@ module Mensa
     end
 
     # A select's options, as [[label, value], …]
+    # The same for every row, so asked for once per table
     def edit_collection
-      collection = editable_config[:collection]
-      collection = collection.call if collection.respond_to?(:call)
-      Array(collection).map { |option| option.is_a?(Array) ? [option.first.to_s, option.last.to_s] : [option.to_s, option.to_s] }
+      @edit_collection ||= begin
+        collection = editable_config[:collection]
+        collection = collection.call if collection.respond_to?(:call)
+        Array(collection).map { |option| option.is_a?(Array) ? [option.first.to_s, option.last.to_s] : [option.to_s, option.to_s] }
+      end
+    end
+
+    def edit_collection_json
+      @edit_collection_json ||= edit_collection.to_json
     end
 
     # The value put in the input for the record, given the one shown
