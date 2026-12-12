@@ -737,8 +737,17 @@ class UsersTablesTest < ApplicationSystemTestCase
 
   # Clicks the + button, selects a column, then selects a value to add a filter pill.
   def add_filter(column:, value:)
-    find(".mensa-table__search-bar__input").click
-    find("[data-filter-column-name='#{column}']", wait: 3).click
+    # Right after a page change the input can be clicked before its controller
+    # has connected and listens for the focus, so click again until it opens.
+    attempts = 0
+    begin
+      find(".mensa-table__search-bar__input").click
+      find("[data-filter-column-name='#{column}']", wait: 3).click
+    rescue Capybara::ElementNotFound
+      attempts += 1
+      retry if attempts < 3
+      raise
+    end
     find("[data-mensa-add-filter-target='valueOption'][data-value='#{value}']", wait: 3).click
     assert_selector ".mensa-filter-pill", wait: 3
   end

@@ -94,7 +94,10 @@ class BatchActionsTest < ApplicationSystemTestCase
       click_button "Make guests"
     end
 
-    assert_selector "tbody tr"
+    # The rows shown before the action is processed are still there, so wait
+    # for the users themselves to change.
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + Capybara.default_max_wait_time
+    sleep 0.1 until customer.users.reload.map(&:role).uniq == ["guest"] || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
     assert_equal ["guest"], customer.users.reload.map(&:role).uniq
     assert_no_button "Remove"
   end
