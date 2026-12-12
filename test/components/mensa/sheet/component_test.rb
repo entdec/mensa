@@ -148,4 +148,34 @@ class SheetComponentTest < ViewComponent::TestCase
     parsed = Mensa::Sheet.parse(input[:value], columns: Mensa::Sheet.columns(COLUMNS))
     assert_equal value, parsed.rows[0]["question"]
   end
+
+  test "submit: :changes is in the config, the input holds a document without changes" do
+    render_inline(component(submit: :changes, rows: [{"id" => 1, "question" => "Name?"}]))
+
+    assert_equal "changes", config["submit"]
+    value = JSON.parse(input[:value])
+    assert_equal %w[question kind price], value["columns"].map { |column| column["key"] }
+    assert_equal({}, value["changed"])
+    assert_equal [], value["added"]
+    assert_equal [], value["removed"]
+    assert_nil value["order"]
+  end
+
+  test "a sheet submits all of itself by default" do
+    render_inline(component)
+    assert_equal "sheet", config["submit"]
+    assert_equal %w[columns rows], JSON.parse(input[:value]).keys
+  end
+
+  test "an unknown submit raises" do
+    error = assert_raises(ArgumentError) { component(submit: :everything) }
+    assert_match(/submit/, error.message)
+  end
+
+  test "submit: :changes needs rows with ids" do
+    error = assert_raises(ArgumentError) { component(submit: :changes) }
+    assert_match(/id/, error.message)
+    assert_nothing_raised { component(submit: :changes, rows: [{"id" => "1", "question" => "x"}]) }
+    assert_nothing_raised { component(submit: :sheet) }
+  end
 end

@@ -166,7 +166,10 @@ export default class SheetComponentController extends ApplicationController {
     writeInput() {
         clearTimeout(this.writeTimer);
         this.writeTimer = null;
-        this.inputTarget.value = JSON.stringify(this.model.toJSON());
+        const document = this.config.submit === "changes"
+            ? { columns: this.model.columnsJSON(), ...this.model.changes() }
+            : this.model.toJSON();
+        this.inputTarget.value = JSON.stringify(document);
     }
 
     // On the form's submit (capture phase): what's being typed is saved, and

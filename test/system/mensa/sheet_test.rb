@@ -127,6 +127,22 @@ class SheetTest < ApplicationSystemTestCase
     assert_match(/\Ar_/, rows.last["id"])
   end
 
+  test "submitting only the changes sends what was edited and removed" do
+    visit sheet_url(changes: 1)
+
+    cell(1, 0).click
+    type "Is it here?", :enter
+    open_row_menu 2
+    choose_in_menu "Delete rows"
+    click_button "Save"
+
+    assert_equal ["2"], result["changed"].keys
+    assert_equal "Is it here?", result["changed"]["2"]["question"]
+    assert_equal ["3"], result["removed"]
+    assert_equal [], result["added"]
+    assert_nil result["order"]
+  end
+
   test "submitting sends the edited JSON" do
     visit sheet_url
 

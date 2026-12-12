@@ -8,6 +8,8 @@
 # ?sortable=0 turns off moving and sorting rows and ?rows=10000 fills the sheet
 # with that many rows, ?one_column=1 leaves only the question column, ?no_columns=1
 # none (with ?extra=1, only the user's).
+# ?changes=1 makes the sheet submit only what changed (every row has an id then),
+# read back with Mensa::Sheet.parse_changes and shown as it was read.
 # Saved, the sheet is shown again with the columns and rows parse returned, so
 # extra columns stay.
 class SheetsController < ApplicationController
@@ -18,6 +20,8 @@ class SheetsController < ApplicationController
   end
 
   def create
+    return create_changes if changes?
+
     data = Mensa::Sheet.parse(params.dig(:list, :sheet), columns: Mensa::Sheet.columns(columns),
       extra_columns: extra_columns?, extra_types: EXTRA_TYPES)
     @columns = data.columns
@@ -36,6 +40,26 @@ class SheetsController < ApplicationController
   end
 
   private
+
+  def create_changes
+    changes = Mensa::Sheet.parse_changes(params.dig(:list, :sheet), columns: Mensa::Sheet.columns(columns),
+      extra_columns: extra_columns?, extra_types: EXTRA_TYPES)
+    @columns = changes.columns
+    @rows = given_rows
+    @errors = {}
+    @result = JSON.pretty_generate(changed: changes.changed, added: changes.added, removed: changes.removed, order: changes.order)
+    render :show
+  rescue Mensa::Sheet::Invalid => e
+    @rows = given_rows
+    @errors = {}
+    @result = e.message
+    render :show
+  end
+
+  def changes?
+    params[:changes].present?
+  end
+  helper_method :changes?
 
   # An error for every row whose question is "fout", one for the row itself
   # when its price is negative.
@@ -82,7 +106,7 @@ class SheetsController < ApplicationController
   end
   helper_method :sortable?
 
-  # The third row has no id: the sheet gives it one.
+  # The third row has no id: the sheet gives it one (except with ?changes=1).
   def given_rows
     return [] if params[:no_columns].present?
     if params[:rows].present?
@@ -94,7 +118,7 @@ class SheetsController < ApplicationController
       {"id" => "1", "question" => "What does it cost?", "price" => 12.5, "due" => "2026-12-31", "code" => "A1",
        "notes" => "Comes in a box\nWith a manual", "size" => "m", "in_stock" => true, "rating" => 4, "photo" => "box.png"},
       {"id" => "2", "question" => "Is it in stock?", "price" => 3, "code" => "B2", "in_stock" => false},
-      {"question" => "When does it ship?", "due" => "2027-01-15", "code" => "C3"}
-    ].map { |row| row.slice(*keys) }
+      {"id" => (changes? ? "3" : nil), "question" => "When does it ship?", "due" => "2027-01-15", "code" => "C3"}
+    ].map { |row| row.slice(*keys).compact }
   end
 end

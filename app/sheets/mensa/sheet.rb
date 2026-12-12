@@ -10,6 +10,11 @@ module Mensa
 
     Data = ::Data.define(:columns, :rows)
 
+    # What a sheet submitting `submit: :changes` sends: `changed` rows by id (whole rows), `added` rows (each
+    # with "after", the id of the row before it or nil), `removed` ids, and `order`, the ids of the rows given
+    # in their new order, or nil when they weren't moved.
+    Changes = ::Data.define(:columns, :changed, :added, :removed, :order)
+
     # An extra column's key, as the browser makes it from its label.
     EXTRA_KEY = /\A[a-z0-9][a-z0-9_]*\z/
 
@@ -45,6 +50,46 @@ module Mensa
       raise Invalid, e.message
     end
 
+    # The changes a sheet submitted with `submit: :changes`, its columns checked as `parse` does. Rows
+    # are checked for their shape and keys only. Raises Invalid.
+    def self.parse_changes(json, columns:, extra_columns: false, extra_types: [:text])
+      document = json.is_a?(String) ? JSON.parse(json) : json
+      raise Invalid, "a sheet's changes are an object" unless document.is_a?(Hash)
+
+      parsed = parse(document.slice("columns"), columns: columns, extra_columns: extra_columns, extra_types: extra_types).columns
+      keys = parsed.map(&:key)
+
+      changed = document["changed"] || {}
+      raise Invalid, "changed is an object of rows by id" unless changed.is_a?(Hash)
+      changed = changed.to_h do |id, row|
+        row = parse_row(row, keys)
+        raise Invalid, "changed row #{id} has another id" if row["id"] != id
+        [id, row]
+      end
+
+      added = document["added"] || []
+      raise Invalid, "added is an array of rows" unless added.is_a?(Array)
+      added = added.map do |row|
+        raise Invalid, "an added row is an object" unless row.is_a?(Hash)
+        raise Invalid, "an added row needs after, the id of the row before it or null" unless row.key?("after")
+        raise Invalid, "after is an id or null" unless row["after"].nil? || row["after"].is_a?(String)
+
+        parse_row(row.except("after"), keys).merge("after" => row["after"])
+      end
+
+      Changes.new(columns: parsed, changed: changed, added: added,
+        removed: parse_ids(document["removed"] || [], "removed"),
+        order: document["order"].nil? ? nil : parse_ids(document["order"], "order"))
+    rescue JSON::ParserError => e
+      raise Invalid, e.message
+    end
+
+    def self.parse_ids(ids, name)
+      raise Invalid, "#{name} is an array of ids" unless ids.is_a?(Array) && ids.all?(String)
+
+      ids
+    end
+
     def self.parse_column(column, declared, extra_columns, extra_types)
       key = column["key"].to_s
       type = column["type"].to_s.to_sym
@@ -72,6 +117,6 @@ module Mensa
       {"id" => row["id"]}.merge(row.except("id"))
     end
 
-    private_class_method :parse_column, :parse_row
+    private_class_method :parse_column, :parse_row, :parse_ids
   end
 end

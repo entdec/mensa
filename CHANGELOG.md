@@ -10,6 +10,10 @@
 - The views button is as high as the toolbar's other buttons, padded and
   highlighted on hover as they are.
 
+- `sheet(..., submit: :changes)` submits only what changed (changed rows,
+  added rows with the id of the row before them, removed ids, a new order),
+  read back with `Mensa::Sheet.parse_changes`, so a large sheet's save sends
+  what was edited. Rows need ids then.
 - `sheet(form, :attribute, columns: …, rows: …)`: a spreadsheet-like form
   field. Cells are edited by their type (text, long text, number, date,
   choice, yes/no, or an editor of your own with `registerSheetEditor`),

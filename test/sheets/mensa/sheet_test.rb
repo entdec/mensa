@@ -238,5 +238,74 @@ module Mensa
       assert data.columns.first.extra
       assert_equal "Wat kost het?", data.rows.first["kolom_1"]
     end
+
+    def changes_json(columns: base_columns, **parts)
+      {"columns" => columns, "changed" => {}, "added" => [], "removed" => [], "order" => nil}.merge(parts.stringify_keys)
+    end
+
+    test "parse_changes returns the parts of a valid document" do
+      document = changes_json(
+        changed: {"1" => {"id" => "1", "question" => "New", "price" => nil, "kind" => "a"}},
+        added: [{"id" => "n1", "question" => "Added", "after" => "1"}, {"id" => "n2", "question" => "Top", "after" => nil}],
+        removed: ["3"],
+        order: ["2", "1"]
+      )
+      changes = Sheet.parse_changes(document, columns: columns)
+
+      assert_equal %w[question price kind], changes.columns.map(&:key)
+      assert_equal({"1" => {"id" => "1", "question" => "New", "price" => nil, "kind" => "a"}}, changes.changed)
+      assert_equal [{"id" => "n1", "question" => "Added", "after" => "1"}, {"id" => "n2", "question" => "Top", "after" => nil}], changes.added
+      assert_equal ["3"], changes.removed
+      assert_equal %w[2 1], changes.order
+    end
+
+    test "parse_changes takes JSON, and missing parts are empty" do
+      changes = Sheet.parse_changes({"columns" => base_columns}.to_json, columns: columns)
+      assert_equal({}, changes.changed)
+      assert_equal [], changes.added
+      assert_equal [], changes.removed
+      assert_nil changes.order
+    end
+
+    test "parse_changes checks the columns as parse does" do
+      assert_raises(Sheet::Invalid) { Sheet.parse_changes(changes_json(columns: base_columns.first(2)), columns: columns) }
+      extra = changes_json(columns: base_columns + [{"key" => "notes", "type" => "text"}])
+      assert_raises(Sheet::Invalid) { Sheet.parse_changes(extra, columns: columns) }
+      assert_equal "notes", Sheet.parse_changes(extra, columns: columns, extra_columns: true).columns.last.key
+      assert_raises(Sheet::Invalid) { Sheet.parse_changes("{", columns: columns) }
+      assert_raises(Sheet::Invalid) { Sheet.parse_changes([], columns: columns) }
+    end
+
+    test "parse_changes: an unknown key in a changed row is invalid" do
+      document = changes_json(changed: {"1" => {"id" => "1", "bogus" => "x"}})
+      assert_raises(Sheet::Invalid) { Sheet.parse_changes(document, columns: columns) }
+    end
+
+    test "parse_changes: changed is an object of rows" do
+      [[], {"1" => "x"}, {"1" => {"question" => "no id"}}, {"1" => {"id" => "2", "question" => "x"}}].each do |changed|
+        assert_raises(Sheet::Invalid, changed.inspect) { Sheet.parse_changes(changes_json(changed: changed), columns: columns) }
+      end
+    end
+
+    test "parse_changes: an added row needs an id and an after key" do
+      [[{"id" => "n1", "question" => "x"}], [{"question" => "x", "after" => nil}], ["x"], {}].each do |added|
+        assert_raises(Sheet::Invalid, added.inspect) { Sheet.parse_changes(changes_json(added: added), columns: columns) }
+      end
+      assert_raises(Sheet::Invalid) do
+        Sheet.parse_changes(changes_json(added: [{"id" => "n1", "after" => 1}]), columns: columns)
+      end
+    end
+
+    test "parse_changes: removed is an array of strings" do
+      [["1", 2], "1", {"1" => true}, [nil]].each do |removed|
+        assert_raises(Sheet::Invalid, removed.inspect) { Sheet.parse_changes(changes_json(removed: removed), columns: columns) }
+      end
+    end
+
+    test "parse_changes: order is null or an array of strings" do
+      ["1", {}, [1], [nil]].each do |order|
+        assert_raises(Sheet::Invalid, order.inspect) { Sheet.parse_changes(changes_json(order: order), columns: columns) }
+      end
+    end
   end
 end

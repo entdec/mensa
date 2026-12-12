@@ -457,17 +457,22 @@ export class SheetModel {
 
   // The sheet as the hidden input holds it: columns in their order, rows without the empty ones at the end.
   toJSON () {
-    const columns = this._columns.map((column) => {
-      const json = { key: column.key, label: column.label, type: column.type }
-      if (column.extra) json.extra = true
-      return json
-    })
+    const columns = this.columnsJSON()
 
     let last = this._rows.length - 1
     while (last >= 0 && this._columns.every((column) => isEmpty(this._rows[last][column.key]))) last--
 
     const rows = this._rows.slice(0, last + 1).map((row) => this._rowJSON(row))
     return { columns, rows }
+  }
+
+  // The columns as toJSON writes them.
+  columnsJSON () {
+    return this._columns.map((column) => {
+      const json = { key: column.key, label: column.label, type: column.type }
+      if (column.extra) json.extra = true
+      return json
+    })
   }
 
   // What changed since the rows were given, rows as toJSON writes them: given rows changed (by id), rows added

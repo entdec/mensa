@@ -624,6 +624,9 @@ the form submits. The options:
   With `columns: []` every column is the user's: the sheet starts with one
   ("Column 1") to rename and add to. A sheet always keeps one column, so the
   last can't be deleted.
+- `submit:` `:sheet` (default) submits the whole sheet; `:changes` only what
+  changed since the rows were given (see "Submitting only the changes"), for
+  sheets of many rows. Every row given needs an `id` then.
 - `sortable:` (default true) lets rows be dragged and sorted by a column.
 - `errors:` as below, `label:` the grid's accessible name (by default the
   attribute's name) and `height:` a CSS length for the sheet's height.
@@ -665,6 +668,38 @@ data.rows # [{"id" => "r_8f2k1", "question" => "…"}, …]
 
 # Stored, to render the sheet again with its extra columns
 @list.update(sheet_extras: data.columns.select(&:extra).map(&:to_h), rows: data.rows)
+```
+
+#### Submitting only the changes
+
+With `submit: :changes` the input holds the columns and what changed since
+the rows were given, so a sheet of hundreds of thousands of rows saves what was
+edited:
+
+```json
+{
+  "columns": [{"key": "question", "label": "Question", "type": "text"}],
+  "changed": {"2": {"id": "2", "question": "…"}},
+  "added": [{"id": "r_8f2k1", "question": "…", "after": "2"}],
+  "removed": ["3"],
+  "order": null
+}
+```
+
+`changed` has the whole row of each given row that differs (by its id),
+`added` the new rows (empty ones are left out), each with `after`, the id of
+the row before it (null at the top), `removed` the ids of deleted rows and
+`order` the ids of the rows given, in their new order, when they were moved
+(else null). Read it with `Mensa::Sheet.parse_changes`, which checks the
+columns as `parse` does and the shape of the rest, and returns `columns`,
+`changed` (a hash by id), `added`, `removed` and `order`, or raises
+`Mensa::Sheet::Invalid`. Whether the ids are rows of yours is for the app to
+check.
+
+```ruby
+changes = Mensa::Sheet.parse_changes(params.dig(:list, :sheet), columns: QUESTION_COLUMNS)
+changes.changed.each { |id, row| list.rows.find(id).update!(row.except("id")) }
+list.rows.where(id: changes.removed).destroy_all
 ```
 
 Render the sheet again with the columns and rows `parse` returned (or you
