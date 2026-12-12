@@ -3,9 +3,9 @@
 module Mensa
   module Sheet
     class Column
-      attr_reader :key, :label, :type, :required, :readonly, :options, :extra
+      attr_reader :key, :label, :type, :required, :readonly, :options, :extra, :frozen
 
-      def initialize(key:, label: nil, type: :text, required: false, readonly: false, options: nil, extra: false)
+      def initialize(key:, label: nil, type: :text, required: false, readonly: false, options: nil, extra: false, frozen: false)
         @key = key.to_s
         @label = label.presence&.to_s || @key.humanize
         @type = type.to_sym
@@ -13,6 +13,7 @@ module Mensa
         @readonly = readonly
         @options = normalize_options(options)
         @extra = extra
+        @frozen = frozen ? true : false
       end
 
       def to_h
@@ -23,6 +24,7 @@ module Mensa
           "required" => required,
           "readonly" => readonly,
           "extra" => extra,
+          "frozen" => frozen,
           "options" => options&.map { |value, label| {"value" => value, "label" => label} }
         }.compact
       end

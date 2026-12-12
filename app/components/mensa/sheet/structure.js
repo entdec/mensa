@@ -170,14 +170,14 @@ export class SheetStructure {
                 { separator: true },
             );
         }
+        // Frozen columns are a leading run: a column isn't inserted or moved into or out of it
+        const frozen = this.renderer.frozenCount();
         if (this.model.extraColumns) {
-            items.push(
-                { label: t.add_left || "Insert column left", action: () => this.addColumn(col) },
-                { label: t.add_right || "Insert column right", action: () => this.addColumn(col + 1) },
-            );
+            if (col >= frozen) items.push({ label: t.add_left || "Insert column left", action: () => this.addColumn(col) });
+            if (col + 1 >= frozen) items.push({ label: t.add_right || "Insert column right", action: () => this.addColumn(col + 1) });
         }
-        if (col > 0) items.push({ label: t.move_left || "Move left", action: () => this.moveColumn(key, col - 1) });
-        if (col < this.sheet.columnCount - 1) items.push({ label: t.move_right || "Move right", action: () => this.moveColumn(key, col + 1) });
+        if (col > 0 && col - 1 < frozen === col < frozen) items.push({ label: t.move_left || "Move left", action: () => this.moveColumn(key, col - 1) });
+        if (col < this.sheet.columnCount - 1 && col + 1 < frozen === col < frozen) items.push({ label: t.move_right || "Move right", action: () => this.moveColumn(key, col + 1) });
         if (column.extra) {
             items.push(
                 { separator: true },

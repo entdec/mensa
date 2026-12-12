@@ -3,6 +3,9 @@ require "application_system_test_case"
 # A sheet as a form field: its cells selected and edited, the form's input
 # submitted and read back by Mensa::Sheet.parse (shown in #result).
 class SheetTest < ApplicationSystemTestCase
+  # The window as it was is given back: the browser is shared by the tests.
+  teardown { page.driver.browser.manage.window.size = @window_size if @window_size }
+
   test "the sheet shows the given rows" do
     visit sheet_url
 
@@ -187,6 +190,70 @@ class SheetTest < ApplicationSystemTestCase
     click_button "Save"
 
     assert_equal ["1"], result["changed"].keys
+  end
+
+  test "a frozen column stays in view while the sheet scrolls sideways" do
+    visit sheet_url(frozen: 1, types: 1)
+    narrow_window
+    assert_selector ".mensa-sheet th.mensa-sheet__frozen", count: 1
+
+    before = header_left("Question")
+    page.execute_script("document.querySelector('.mensa-sheet__scroller').scrollLeft = 400")
+    assert_equal 400, page.evaluate_script("document.querySelector('.mensa-sheet__scroller').scrollLeft")
+
+    assert_in_delta before, header_left("Question"), 1
+    assert_in_delta before, cell_left(0, 0), 1
+    assert_operator header_left("Price"), :<, before + 1000
+  end
+
+  test "moving to a cell scrolls it clear of the frozen column" do
+    visit sheet_url(frozen: 1, types: 1)
+    narrow_window
+
+    cell(0, 1).click
+    type :end
+    assert_selected 0, 8
+    type :home
+    assert_selected 0, 0
+    type :right
+    assert_selected 0, 1
+
+    frozen_right = page.evaluate_script("document.querySelector('.mensa-sheet th.mensa-sheet__frozen').getBoundingClientRect().right")
+    assert_operator cell_left(0, 1), :>=, frozen_right - 1
+    assert_equal 0, page.evaluate_script("document.querySelector('.mensa-sheet__scroller').scrollLeft")
+  end
+
+  test "the menu doesn't move a column into or out of the frozen ones" do
+    visit sheet_url(frozen: 1, extra: 1)
+
+    open_column_menu 0
+    within(".mensa-sheet__menu") do
+      assert_no_button "Move left"
+      assert_no_button "Move right"
+      assert_no_button "Insert column left"
+      assert_button "Insert column right"
+    end
+    type :escape
+
+    open_column_menu 1
+    within(".mensa-sheet__menu") do
+      assert_no_button "Move left"
+      assert_button "Move right"
+      assert_button "Insert column left"
+    end
+  end
+
+  test "dragging a frozen column's edge moves the offset of the one after it" do
+    visit sheet_url(frozen: 2, types: 1)
+    narrow_window
+
+    page.execute_script("document.querySelector('.mensa-sheet__scroller').scrollLeft = 300")
+    width = header_width(0)
+    handle = find(".mensa-sheet th[data-col='0'] .mensa-sheet__resize")
+    page.driver.browser.action.move_to(handle.native).click_and_hold.move_by(60, 0).release.perform
+
+    assert_in_delta width + 60, header_width(0), 2
+    assert_in_delta header_left("Question") + header_width(0), header_left("Price"), 1
   end
 
   test "submitting sends the edited JSON" do
@@ -1138,6 +1205,20 @@ class SheetTest < ApplicationSystemTestCase
 
   def header_width(col)
     evaluate_script("document.querySelector(\".mensa-sheet th[data-col='#{col}']\").getBoundingClientRect().width")
+  end
+
+  def narrow_window
+    window = page.driver.browser.manage.window
+    @window_size = window.size
+    window.resize_to(500, 700)
+  end
+
+  def header_left(label)
+    page.evaluate_script("[...document.querySelectorAll('.mensa-sheet th[data-col]')].find((th) => th.textContent.includes('#{label}')).getBoundingClientRect().left")
+  end
+
+  def cell_left(row, col)
+    page.evaluate_script("document.querySelector(\".mensa-sheet td[data-row='#{row}'][data-col='#{col}']\").getBoundingClientRect().left")
   end
 
   def cell(row, col)

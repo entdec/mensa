@@ -10,6 +10,10 @@
 - The views button is as high as the toolbar's other buttons, padded and
   highlighted on hover as they are.
 
+- A sheet's first columns can be frozen (`frozen: true` in `columns:`): they
+  stay in view while the sheet scrolls sideways, and the column menu doesn't
+  move or insert a column into or out of them. Frozen columns come first, or
+  `Mensa::Sheet.columns` raises `ArgumentError`.
 - `sheet(..., rows_url: "/rows.json")` loads the sheet's rows from a URL, as
   arrays (`{"rows": [[id, values…]], "errors": {…}}`), so a large sheet's rows
   aren't in the page. While loading the sheet is `aria-busy`, when done it

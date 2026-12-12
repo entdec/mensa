@@ -32,10 +32,27 @@ module Mensa
       assert_equal :choice, kind.type
     end
 
+    test "a frozen column says so in its hash" do
+      assert_equal true, Sheet::Column.new(key: "q", frozen: true).to_h["frozen"]
+      assert_equal false, Sheet::Column.new(key: "q").to_h["frozen"]
+    end
+
+    test "frozen columns are a leading run" do
+      columns = Sheet.columns([{key: "a", frozen: true}, {key: "b", frozen: true}, {key: "c"}, {key: "d", extra: true}])
+      assert_equal [true, true, false, false], columns.map(&:frozen)
+
+      error = assert_raises(ArgumentError) { Sheet.columns([{key: "a"}, {key: "b", frozen: true}]) }
+      assert_equal "frozen columns come first", error.message
+    end
+
+    test "an extra column may be frozen" do
+      assert_equal [true], Sheet.columns([{key: "a", extra: true, frozen: true}]).map(&:frozen)
+    end
+
     test "to_h is JSON-ready with options as value and label" do
       assert_equal(
         {"key" => "kind", "label" => "Kind", "type" => "choice", "required" => false, "readonly" => false,
-         "extra" => false, "options" => [{"value" => "a", "label" => "A"}, {"value" => "b", "label" => "B"}]},
+         "extra" => false, "frozen" => false, "options" => [{"value" => "a", "label" => "A"}, {"value" => "b", "label" => "B"}]},
         columns.last.to_h
       )
     end

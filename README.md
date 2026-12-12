@@ -623,6 +623,11 @@ the form submits. The options:
   loading (`aria-busy="true"`) and dispatches a bubbling `mensa:sheet-loaded`
   when it has drawn the rows. If the request fails the sheet says so and its
   input stays empty: submitted, `Mensa::Sheet.parse` raises `Invalid`.
+- `frozen: true` on a column keeps it in view, right of the row numbers,
+  while the sheet scrolls sideways. Frozen columns are the first ones:
+  `columns:` with a frozen column after an unfrozen one raises
+  `ArgumentError`. The column menu doesn't move or insert a column into or
+  out of them. An extra column may be frozen too.
 - `extra_columns:` (default false) lets the user add, rename, retype and
   delete columns of their own; `extra_types:` (default `[:text]`) are the
   types they may choose. Known columns can be moved, never deleted, renamed or

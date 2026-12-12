@@ -14,6 +14,9 @@ import { valueText } from "mensa/components/sheet/editors";
 // The app's errors are asked of options.errors() ({row id: {column key:
 // {message}, _row: {message}}}): a cell's marks the cell, a row's its number.
 // Columns are as wide as options.widths() says ({key: px}), else 12rem.
+// Frozen columns (column.frozen, a leading run) stay in view as the sheet
+// scrolls sideways: sticky, their left edge the row numbers' width and the
+// widths of those before them, kept as custom properties of the table.
 // Headers and row numbers carry a menu button, the headers a handle to
 // resize at their right edge and, with options.sortable, the row numbers a
 // handle to drag; the controller handles them.
@@ -85,10 +88,11 @@ export class SheetRenderer {
 
     render() {
         const columns = this.model.columns;
+        this.frozen = this.frozenCount(columns);
         this.table.setAttribute("aria-rowcount", this.rowCount + 1);
         this.table.setAttribute("aria-colcount", columns.length + 1);
 
-        const signature = columns.map((column) => `${column.key}:${column.label}:${column.type}`).join("|");
+        const signature = columns.map((column) => `${column.key}:${column.label}:${column.type}:${column.frozen ? 1 : 0}`).join("|");
         if (signature !== this.columnsSignature) {
             this.columnsSignature = signature;
             this.renderHeader(columns);
@@ -136,6 +140,27 @@ export class SheetRenderer {
         const width = (column) => (widths[column.key] ? `${widths[column.key]}px` : COLUMN_WIDTH);
         this.colgroup.replaceChildren(this.col(ROW_NUMBER_WIDTH), ...columns.map((column) => this.col(width(column))));
         this.table.style.width = `calc(${[ROW_NUMBER_WIDTH, ...columns.map(width)].join(" + ")})`;
+
+        for (let col = 0; col < (this.frozenOffsets || 0); col++) this.table.style.removeProperty(`--mensa-sheet-left-${col}`);
+        const frozen = this.frozenCount(columns);
+        for (let col = 0, left = [ROW_NUMBER_WIDTH]; col < frozen; col++) {
+            this.table.style.setProperty(`--mensa-sheet-left-${col}`, `calc(${left.join(" + ")})`);
+            left.push(width(columns[col]));
+        }
+        this.frozenOffsets = frozen;
+    }
+
+    // How many columns are frozen: the leading run of them.
+    frozenCount(columns = this.model.columns) {
+        const first = columns.findIndex((column) => !column.frozen);
+        return first < 0 ? columns.length : first;
+    }
+
+    // A frozen column's header or cell sticks at its offset.
+    freeze(element, col) {
+        if (col >= this.frozen) return;
+        element.classList.add("mensa-sheet__frozen");
+        element.style.left = `var(--mensa-sheet-left-${col})`;
     }
 
     // A column's width while its edge is dragged (the controller keeps it).
@@ -160,6 +185,7 @@ export class SheetRenderer {
             th.setAttribute("role", "columnheader");
             th.setAttribute("aria-colindex", col + 2);
             th.dataset.col = col;
+            this.freeze(th, col);
             const label = document.createElement("span");
             label.className = "mensa-sheet__header-label";
             label.textContent = column.label;
@@ -251,6 +277,7 @@ export class SheetRenderer {
         td.setAttribute("aria-colindex", col + 2);
         td.dataset.row = row;
         td.dataset.col = col;
+        this.freeze(td, col);
         if (column.readonly) {
             td.classList.add("mensa-sheet__cell--readonly");
             td.setAttribute("aria-readonly", "true");
@@ -423,7 +450,10 @@ export class SheetRenderer {
 
         const cell = this.cellAt(row, col);
         if (!cell) return;
-        const numbers = this.thead.querySelector(".mensa-sheet__row-number")?.offsetWidth || 0;
+        // A frozen cell is always in view; another must clear the numbers and the frozen columns
+        if (col < this.frozen) return;
+        const fixed = this.thead.querySelectorAll(".mensa-sheet__row-number, .mensa-sheet__frozen");
+        const numbers = [...fixed].reduce((sum, th) => sum + th.offsetWidth, 0);
         const left = cell.offsetLeft;
         const right = left + cell.offsetWidth;
         if (left - numbers < scroller.scrollLeft) scroller.scrollLeft = left - numbers;

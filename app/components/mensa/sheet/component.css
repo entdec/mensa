@@ -36,6 +36,15 @@ mensa-sheet {
     @apply border-b border-r border-gray-200 dark:border-gray-700 px-3 py-1 whitespace-nowrap overflow-hidden text-ellipsis;
 }
 
+/* Frozen columns: sticky at the left set inline, over the cells scrolled under them. */
+.mensa-sheet__header.mensa-sheet__frozen {
+    @apply z-[15];
+}
+
+.mensa-sheet__cell.mensa-sheet__frozen {
+    @apply sticky z-[3] bg-white dark:bg-gray-800;
+}
+
 .mensa-sheet__cell--in-range {
     @apply bg-primary-50 dark:bg-primary-900;
 }
