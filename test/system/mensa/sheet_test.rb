@@ -413,6 +413,176 @@ class SheetTest < ApplicationSystemTestCase
     assert_selector "td.mensa-sheet__cell--error[data-row='0'][data-col='0']"
   end
 
+  test "filters a column by its values" do
+    visit sheet_url
+
+    open_column_menu 0
+    choose_in_menu "Filter…"
+    within(".mensa-sheet__filter") do
+      assert_field "What does it cost?", checked: true
+      assert_field "Is it in stock?", checked: true
+      uncheck "Is it in stock?"
+    end
+
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='4']"
+    assert_cell 0, 0, "What does it cost?"
+    assert_cell 1, 0, "When does it ship?"
+    assert_equal %w[1 3], row_labels
+    assert_selector ".mensa-sheet th[data-col='0'] .mensa-sheet__filter-mark"
+    assert_no_selector ".mensa-sheet th[data-col='1'] .mensa-sheet__filter-mark"
+
+    type :escape
+    assert_no_selector ".mensa-sheet__filter"
+    open_column_menu 0
+    choose_in_menu "Clear filters"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='5']"
+    assert_cell 1, 0, "Is it in stock?"
+    assert_no_selector ".mensa-sheet__filter-mark"
+  end
+
+  test "a column's filter searches its values, and lists the empty ones" do
+    visit sheet_url
+
+    open_column_menu 2
+    choose_in_menu "Filter…"
+    within(".mensa-sheet__filter") do
+      assert_field "(Empty)", checked: true
+      fill_in "Search values", with: "2027"
+      assert_no_field "(Empty)"
+      uncheck "Select all"
+    end
+
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='4']"
+    assert_cell 0, 0, "What does it cost?"
+    assert_cell 1, 0, "Is it in stock?"
+  end
+
+  test "filters rows with errors" do
+    visit sheet_url
+
+    assert_no_button "Rows with errors"
+    cell(0, 0).click
+    type "fout", :enter
+    cell(1, 1).click
+    type "-5", :enter
+    click_button "Save"
+
+    click_button "Rows with errors"
+    assert_selector ".mensa-sheet button[aria-pressed='true']", text: "Rows with errors"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='4']"
+    assert_cell 0, 0, "fout"
+    assert_cell 1, 0, "Is it in stock?"
+
+    cell(0, 0).click
+    type "Fixed", :enter
+    assert_no_selector ".mensa-sheet .mensa-sheet__cell--error"
+    assert_cell 0, 0, "Fixed"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='4']"
+
+    click_button "Clear filters"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='5']"
+    assert_cell 2, 0, "When does it ship?"
+  end
+
+  test "filter_errors starts with the errors filter on, and the page turns it off" do
+    visit sheet_url(url: 1, rows: 3, wrong: 2, filter_errors: 1)
+
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='3']"
+    assert_cell 0, 0, "fout"
+    assert_equal %w[2], row_labels
+
+    execute_script("document.querySelector('mensa-sheet').filterErrors(false)")
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='5']"
+    execute_script("document.querySelector('mensa-sheet').filterErrors(true)")
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='3']"
+  end
+
+  test "pasting while filtered skips hidden rows" do
+    visit sheet_url
+    filter_out "Is it in stock?"
+
+    cell(0, 0).click
+    type [:shift, :down]
+    paste "a\r\nb\r\n"
+    assert_cell 0, 0, "a"
+    assert_cell 1, 0, "b"
+
+    click_button "Clear filters"
+    assert_cell 0, 0, "a"
+    assert_cell 1, 0, "Is it in stock?"
+    assert_cell 2, 0, "b"
+  end
+
+  test "pasting past the last row shown adds the rows after it" do
+    visit sheet_url
+    filter_out "When does it ship?"
+
+    cell(1, 0).click
+    paste "a\r\nb\r\n"
+    assert_cell 1, 0, "a"
+    assert_cell 2, 0, "b"
+
+    click_button "Clear filters"
+    assert_cell 1, 0, "a"
+    assert_cell 2, 0, "b"
+    assert_cell 3, 0, "When does it ship?"
+  end
+
+  test "deleting while filtered deletes only rows shown" do
+    visit sheet_url
+    filter_out "Is it in stock?"
+
+    find(".mensa-sheet th[data-row='0']").click
+    find(".mensa-sheet th[data-row='1']").click(:shift)
+    open_row_menu 1
+    choose_in_menu "Delete rows"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='2']"
+
+    click_button "Clear filters"
+    assert_selector ".mensa-sheet [role='grid'][aria-rowcount='3']"
+    assert_cell 0, 0, "Is it in stock?"
+  end
+
+  test "the row menu moves a row past the rows hidden while filtered" do
+    visit sheet_url
+    filter_out "Is it in stock?"
+
+    open_row_menu 1
+    choose_in_menu "Move row up"
+    assert_cell 0, 0, "When does it ship?"
+    assert_cell 1, 0, "What does it cost?"
+    assert_selector ".mensa-sheet th.mensa-sheet__row-number--active[data-row='0']"
+
+    click_button "Clear filters"
+    assert_cell 2, 0, "Is it in stock?"
+  end
+
+  test "Delete while filtered clears only rows shown" do
+    visit sheet_url
+    filter_out "Is it in stock?"
+
+    cell(0, 1).click
+    type [:shift, :down], :delete
+    click_button "Clear filters"
+
+    assert_cell 0, 1, ""
+    assert_cell 1, 1, "3"
+  end
+
+  test "undo works across a filter" do
+    visit sheet_url
+    filter_out "Is it in stock?"
+
+    cell(1, 0).click
+    type "Edited", :enter
+    click_button "Clear filters"
+    assert_cell 2, 0, "Edited"
+
+    cell(0, 1).click
+    type [:control, "z"]
+    assert_cell 2, 0, "When does it ship?"
+  end
+
   test "ten thousand rows draw only the rows in view" do
     visit sheet_url(rows: 10_000)
 
@@ -1243,6 +1413,20 @@ class SheetTest < ApplicationSystemTestCase
 
   def choose_in_menu(label)
     within(".mensa-sheet__menu") { click_button label }
+  end
+
+  # Hides the rows of a question through the question column's filter, and closes it.
+  def filter_out(question)
+    open_column_menu 0
+    choose_in_menu "Filter…"
+    within(".mensa-sheet__filter") { uncheck question }
+    type :escape
+    assert_no_selector ".mensa-sheet__filter"
+    assert_selector ".mensa-sheet__filter-mark"
+  end
+
+  def row_labels
+    all(".mensa-sheet .mensa-sheet__row-label").map(&:text)
   end
 
   def column_labels

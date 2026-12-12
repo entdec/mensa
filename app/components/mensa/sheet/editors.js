@@ -10,7 +10,9 @@ import { sheetEditor } from "mensa/sheet";
 //
 // open is the field over the cell while one is; pending the app's edits
 // waited for (by row id and column key), whose cells take no keys, paste or
-// clearing until they're done.
+// clearing until they're done. Rows are the sheet's display indexes (the rows
+// shown, sheet.rowAt): a value in the empty row below the last adds a row
+// after the last row shown.
 // Typing a character in a selected cell of these, or of an app's editor
 // registered with typing: true, starts editing with it
 const TYPED_TYPES = ["text", "long_text", "number", "date"];
@@ -99,7 +101,7 @@ export class SheetEditors {
     pendingAt(row, col) {
         if (!this.pending.size) return false;
         const column = this.model.columns[col];
-        const data = this.model.rows[row];
+        const data = this.sheet.rowAt(row);
         return !!column && this.pending.has(pendingKey(data ? data.id : null, column.key));
     }
 
@@ -123,9 +125,9 @@ export class SheetEditors {
     // Yes becomes no, anything else yes: one step.
     toggle(row, col) {
         const column = this.model.columns[col];
-        const data = this.model.rows[row];
+        const data = this.sheet.rowAt(row);
         const value = data ? data[column.key] : undefined;
-        this.model.setCells([{ rowId: data ? data.id : null, key: column.key, value: value !== true }]);
+        this.model.setCells([{ rowId: data ? data.id : null, key: column.key, value: value !== true }], this.addAt());
     }
 
     // The app's edit gets the value, the cell and the character typed to start
@@ -134,7 +136,7 @@ export class SheetEditors {
     // waited for at once.
     editByApp(row, col, typed = null) {
         const column = this.model.columns[col];
-        const data = this.model.rows[row];
+        const data = this.sheet.rowAt(row);
         const editor = sheetEditor(column.type);
         this.sheet.renderer.scrollIntoView(row, col);
 
@@ -159,7 +161,7 @@ export class SheetEditors {
         }
         result
             .then((value) => {
-                if (done() && value !== null && value !== undefined) this.model.setCells([{ rowId, key: column.key, value }]);
+                if (done() && value !== null && value !== undefined) this.model.setCells([{ rowId, key: column.key, value }], this.addAt());
             })
             .catch((error) => {
                 done();
@@ -176,7 +178,7 @@ export class SheetEditors {
     openField(kind, row, col, typed) {
         const renderer = this.sheet.renderer;
         const column = this.model.columns[col];
-        const data = this.model.rows[row];
+        const data = this.sheet.rowAt(row);
         const value = data ? data[column.key] : undefined;
 
         renderer.scrollIntoView(row, col);
@@ -293,12 +295,17 @@ export class SheetEditors {
         if (!open || open.field.value === open.original) return;
 
         const column = this.model.columns[open.col];
-        const data = this.model.rows[open.row];
+        const data = this.sheet.rowAt(open.row);
         if (!column) return;
         const change = { rowId: data ? data.id : null, key: column.key };
         if (open.kind === "select") change.value = open.values[open.field.value];
         else change.text = open.field.value;
-        this.model.setCells([change]);
+        this.model.setCells([change], this.addAt());
+    }
+
+    // Where a row added by an edit in the empty row goes.
+    addAt() {
+        return { addAt: this.sheet.view.addIndex() };
     }
 
     cancel() {

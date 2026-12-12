@@ -47,6 +47,16 @@ en:
       required: Required
       loading: "Loading rows…"
       load_failed: "The rows couldn't be loaded. Reload the page to try again."
+      filter: "Filter…"
+      filtered: Filtered
+      filter_dialog: "Filter %{column}"
+      filter_search: Search values
+      filter_select_all: Select all
+      filter_more: "More values: search to find them"
+      filter_empty: "(Empty)"
+      filter_errors: Rows with errors
+      filter_shown: "%{shown} of %{count} rows shown"
+      clear_filters: Clear filters
     tour:
       ui:
         next: Next

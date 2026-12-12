@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A sheet filters its rows: by a column's values ("Filter…" in its menu, the
+  values as shown with a search field over them) and to the rows with errors
+  (above the sheet while a row has one; `filter_errors: true`, or
+  `element.filterErrors(on)` from the page). A filtered column's header has a
+  mark; "Clear filters" shows every row. While filtered, editing, copying,
+  pasting and deleting act on the rows shown, added rows go after the last
+  shown, and undo works across filtering. Filters aren't submitted.
 - A sheet's row with an error (a cell's or a `_row` one) is tinted red across,
   frozen columns too, until its errors clear.
 - Menus' items (columns, group by, views, save, a sheet's menu) are rounded and

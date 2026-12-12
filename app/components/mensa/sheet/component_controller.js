@@ -1,5 +1,6 @@
 import ApplicationController from "mensa/controllers/application_controller";
 import { SheetModel } from "mensa/sheet/model";
+import { SheetView } from "mensa/sheet/view";
 import { parseTSV, toTSV } from "mensa/sheet/values";
 import { SheetRenderer } from "mensa/components/sheet/renderer";
 import { SheetStructure } from "mensa/components/sheet/structure";
@@ -9,17 +10,24 @@ import { SheetEditors, parseForEditors, valueText } from "mensa/components/sheet
 // cell moved and edited as in tables, and the form's hidden input written
 // after every change (settled) and when the form is submitted.
 //
-// The selection is {anchor, focus}, each {row, col} (indexes into the model's
-// rows, the empty row below the last being rows.length, and its columns);
-// range() is the rectangle between them. Copy, cut and paste work on it, as
-// do Delete and the undo keys. A selected column (column: true) runs from
-// the first row to the last, whatever rows its anchor and focus are on; a
-// selection made by row (row: true) is one of whole rows for the row menu,
-// also in a sheet of one column.
+// The selection is {anchor, focus}, each {row, col}: display indexes, of the
+// rows the view shows (mensa/sheet/view; the empty row below the last being
+// view.length), and the model's columns. rowAt(row) is the model's row shown
+// there: what's done to the model goes by its id, or by the view's model
+// indexes (the model's clear and paste take the view). Unfiltered, display
+// and model indexes are the same. range() is the rectangle between them.
+// Copy, cut and paste work on it, as do Delete and the undo keys. A selected
+// column (column: true) runs from the first row to the last, whatever rows
+// its anchor and focus are on; a selection made by row (row: true) is one of
+// whole rows for the row menu, also in a sheet of one column.
 //
-// Rows and columns as a whole (their menus, dragging rows, column widths)
-// are the structure's (mensa/components/sheet/structure), how cells are
-// edited by their type the editors' (mensa/components/sheet/editors).
+// Rows and columns as a whole (their menus, dragging rows, column widths,
+// a column's filter) are the structure's (mensa/components/sheet/structure),
+// how cells are edited by their type the editors'
+// (mensa/components/sheet/editors). Filters are a view: never submitted nor
+// kept. Above the grid, while some row has an error or rows are filtered, a
+// bar has the errors filter, how many rows are shown and Clear filters; the
+// page turns the errors filter on or off with element.filterErrors(on).
 const WRITE_DELAY = 150;
 
 export default class SheetComponentController extends ApplicationController {
@@ -32,15 +40,17 @@ export default class SheetComponentController extends ApplicationController {
         // flush its model into the input.
         clearTimeout(this.writeTimer);
         this.writeTimer = null;
-        this.editors = this.renderer = this.structure = this.unsubscribe = this.listeners = this.model = this.fetching = this.loading = null;
+        this.editors = this.renderer = this.structure = this.unsubscribe = this.listeners = this.model = this.view = this.fetching = this.loading = null;
         this.config = JSON.parse(this.configTarget.textContent || "{}");
         this.i18n = this.config.i18n || {};
         // A page restored from Turbo's cache has the grid drawn already
         this.element
             .querySelectorAll(
-                ":scope > .mensa-sheet__scroller, :scope > .mensa-sheet__status, :scope > .mensa-sheet__loading, :scope > .mensa-sheet__clipboard, :scope > .mensa-sheet__menu, :scope > .mensa-sheet__error-messages",
+                ":scope > .mensa-sheet__scroller, :scope > .mensa-sheet__status, :scope > .mensa-sheet__loading, :scope > .mensa-sheet__clipboard, :scope > .mensa-sheet__menu, :scope > .mensa-sheet__error-messages, :scope > .mensa-sheet__filters, :scope > .mensa-sheet__filter",
             )
             .forEach((element) => element.remove());
+        // Before the rows are there it's the filter the sheet starts with
+        this.element.filterErrors = (on) => (this.view ? this.filterErrors(on) : (this.config.filterErrors = !!on));
         if (this.config.rowsUrl) this.load(this.config.rowsUrl);
         else this.start(new SheetModel(this.modelOptions({ rows: this.config.rows || [] })), this.config.errors);
     }
@@ -107,12 +117,17 @@ export default class SheetComponentController extends ApplicationController {
     // The sheet, drawn and listening, on its model and the app's errors.
     start(model, errors) {
         this.model = model;
+        this.view = new SheetView(model, {
+            text: (column, value) => valueText(column, value, model.locale),
+            emptyText: this.i18n.filter_empty || "(Empty)",
+        });
         this.selection = { anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } };
         this.editors = new SheetEditors(this);
 
         this.structure = new SheetStructure(this);
         this.errors = this.readErrors(errors);
         this.renderer = new SheetRenderer(this.element, this.model, {
+            view: this.view,
             i18n: this.i18n,
             label: this.config.label,
             sortable: this.structure.sortable,
@@ -129,6 +144,7 @@ export default class SheetComponentController extends ApplicationController {
         this.status.setAttribute("role", "status");
         this.element.appendChild(this.status);
         this.clipboard = this.clipboardTarget();
+        this.filterBar = this.filterBarTarget();
 
         this.listeners = [
             [this.grid, "keydown", (event) => this.keydown(event)],
@@ -148,6 +164,8 @@ export default class SheetComponentController extends ApplicationController {
         this.listeners.forEach(([target, name, listener, capture]) => target.addEventListener(name, listener, capture));
 
         this.unsubscribe = this.model.onChange(() => this.changed());
+        if (this.config.filterErrors && this.errorRowIds().length) this.view.setErrorsFilter(this.errorRowIds());
+        this.renderFilterBar();
         this.render();
         // Rows given without ids are submitted with the ids the model gave them
         this.writeInput();
@@ -164,7 +182,9 @@ export default class SheetComponentController extends ApplicationController {
         cancelAnimationFrame(this.sayFrame);
         this.status?.remove();
         this.clipboard?.remove();
+        this.filterBar?.element.remove();
         this.structure?.disconnect();
+        this.view = null;
     }
 
     // --- Drawing and the input ---
@@ -181,6 +201,7 @@ export default class SheetComponentController extends ApplicationController {
     changed() {
         this.say("");
         this.clearEditedErrors();
+        this.renderFilterBar();
         this.render();
         this.scheduleWrite();
     }
@@ -284,10 +305,15 @@ export default class SheetComponentController extends ApplicationController {
         };
     }
 
-    // The last row a column's selection reaches: the last with data, the empty
+    // The last row a column's selection reaches: the last shown, the empty
     // row below it only when there's none.
     get lastRow() {
-        return Math.max(this.model.rows.length - 1, 0);
+        return Math.max(this.view.length - 1, 0);
+    }
+
+    // The model's row shown at a display index; undefined for the empty row.
+    rowAt(row) {
+        return this.renderer.rowAt(row);
     }
 
     move(rows, cols) {
@@ -445,7 +471,7 @@ export default class SheetComponentController extends ApplicationController {
         if (event.altKey) return false;
 
         if (key === "Delete" || key === "Backspace") {
-            this.model.clear(this.range());
+            this.model.clear(this.range(), { rows: this.view });
             return true;
         }
 
@@ -574,7 +600,8 @@ export default class SheetComponentController extends ApplicationController {
         if (!this.ownsClipboard(event)) return false;
         const { top, left, bottom, right } = this.range();
         const columns = this.model.columns.slice(left, right + 1);
-        const rows = this.model.rows.slice(top, bottom + 1);
+        const rows = [];
+        for (let row = top; row <= Math.min(bottom, this.view.length - 1); row++) rows.push(this.rowAt(row));
         if (!rows.length || !columns.length) return false;
         const grid = rows.map((data) => columns.map((column) => valueText(column, data[column.key], this.model.locale)));
 
@@ -585,12 +612,13 @@ export default class SheetComponentController extends ApplicationController {
     }
 
     cut(event) {
-        if (this.copy(event)) this.model.clear(this.range());
+        if (this.copy(event)) this.model.clear(this.range(), { rows: this.view });
     }
 
     // Pasted text goes in from the range's top left cell (one value fills the
-    // range), adding rows, and columns when extra columns are allowed. What's
-    // pasted is selected; what didn't fit is said.
+    // range), into the rows shown, adding rows (after the last shown), and
+    // columns when extra columns are allowed. What's pasted is selected; what
+    // didn't fit is said.
     paste(event) {
         if (!this.ownsClipboard(event)) return;
         event.preventDefault();
@@ -598,7 +626,7 @@ export default class SheetComponentController extends ApplicationController {
         if (!grid.length) return;
 
         const range = this.range();
-        const { skipped } = this.model.paste(range, grid);
+        const { skipped } = this.model.paste(range, grid, { rows: this.view });
         const fill = grid.length === 1 && grid[0].length === 1;
         if (!fill) {
             const width = grid.reduce((max, cells) => Math.max(max, cells.length), 0);
@@ -630,6 +658,80 @@ export default class SheetComponentController extends ApplicationController {
         cancelAnimationFrame(this.sayFrame);
         this.status.textContent = "";
         if (message) this.sayFrame = requestAnimationFrame(() => (this.status.textContent = message));
+    }
+
+    // --- Filters ---
+
+    // A column's rows shown for its values (as the view lists them), all of
+    // them with null.
+    filterColumn(key, values) {
+        this.filtersChanged(() => this.view.setColumnFilter(key, values));
+    }
+
+    // Only the rows with an error now (on), until it's turned on again; off
+    // when no row has one.
+    filterErrors(on) {
+        const ids = this.errorRowIds();
+        this.filtersChanged(() => this.view.setErrorsFilter(on && ids.length ? ids : null));
+    }
+
+    clearFilters() {
+        this.structure.filter.close(false);
+        this.filtersChanged(() => this.view.clear());
+    }
+
+    errorRowIds() {
+        return Object.keys(this.errors || {});
+    }
+
+    // The selected cell stays on its row when that's still shown, else it
+    // goes to the first row.
+    filtersChanged(change) {
+        const { focus } = this.selection;
+        const id = this.rowAt(focus.row)?.id;
+        change();
+        this.renderer.invalidate();
+        this.renderFilterBar();
+        const index = id === undefined ? -1 : this.view.displayIndex(this.model.rowIndex(id));
+        this.select(index >= 0 ? index : 0, focus.col);
+    }
+
+    filterBarTarget() {
+        const element = document.createElement("div");
+        element.className = "mensa-sheet__filters";
+        const button = (text, className) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = `mensa-sheet__filters-button ${className}`;
+            button.textContent = text;
+            return button;
+        };
+        const errors = button(this.i18n.filter_errors || "Rows with errors", "mensa-sheet__filters-errors");
+        errors.setAttribute("aria-pressed", "false");
+        errors.addEventListener("click", () => this.filterErrors(!this.view.errorsFiltered));
+        const shown = document.createElement("span");
+        shown.className = "mensa-sheet__filters-shown";
+        const clear = button(this.i18n.clear_filters || "Clear filters", "mensa-sheet__filters-clear");
+        clear.addEventListener("click", () => this.clearFilters());
+        element.append(errors, shown, clear);
+        this.element.insertBefore(element, this.renderer.scroller);
+        return { element, errors, shown, clear };
+    }
+
+    // The errors filter while some row has an error (or it's on), how many
+    // rows are shown and Clear filters while filtered; hidden when neither.
+    renderFilterBar() {
+        const { element, errors, shown, clear } = this.filterBar;
+        const filtered = this.view.filtered;
+        errors.hidden = !(this.view.errorsFiltered || this.errorRowIds().length > 0);
+        errors.setAttribute("aria-pressed", this.view.errorsFiltered ? "true" : "false");
+        shown.hidden = clear.hidden = !filtered;
+        if (filtered) {
+            shown.textContent = (this.i18n.filter_shown || "%{shown} of %{count} rows shown")
+                .replace("%{shown}", this.view.length)
+                .replace("%{count}", this.model.rows.length);
+        }
+        element.hidden = errors.hidden && !filtered;
     }
 
     // --- Editing ---

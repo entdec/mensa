@@ -1,4 +1,5 @@
 import { SheetMenu } from "mensa/components/sheet/menu";
+import { SheetFilter } from "mensa/components/sheet/filter";
 
 // A sheet's rows and columns as a whole, for its controller: their menus (a
 // header's or row number's button, a right click on them, or Shift+F10 and
@@ -6,9 +7,12 @@ import { SheetMenu } from "mensa/components/sheet/menu";
 // columns resized at their header's edge, their widths kept in localStorage
 // under the config's storageKey.
 //
-// Rows are inserted, moved and deleted; columns sorted by, moved, and extra
-// ones added, retyped and deleted, and renamed in their header (a double
-// click, or F2 on the selected column). What's acted on is selected.
+// Rows are inserted, moved and deleted; columns sorted by, filtered by their
+// values (mensa/components/sheet/filter), moved, and extra ones added, retyped
+// and deleted, and renamed in their header (a double click, or F2 on the
+// selected column). What's acted on is selected. Rows are the sheet's display
+// indexes (the rows shown): what's done to the model is by the rows' ids or
+// their model indexes.
 const MIN_WIDTH_REM = 3;
 
 export class SheetStructure {
@@ -22,6 +26,7 @@ export class SheetStructure {
     connect() {
         const sheet = this.sheet;
         this.menu = new SheetMenu(sheet.element, { onClose: (refocus) => refocus && sheet.focusGrid() });
+        this.filter = new SheetFilter(sheet);
         return [
             [sheet.grid, "click", (event) => this.menuButtonClick(event)],
             [sheet.grid, "pointerdown", (event) => this.pointerdown(event)],
@@ -33,6 +38,7 @@ export class SheetStructure {
 
     disconnect() {
         this.menu?.disconnect();
+        this.filter?.disconnect();
         this.endPointerDrag?.();
     }
 
@@ -46,6 +52,10 @@ export class SheetStructure {
 
     get renderer() {
         return this.sheet.renderer;
+    }
+
+    get view() {
+        return this.sheet.view;
     }
 
     // The buttons and handles in headers and row numbers, which don't select.
@@ -74,7 +84,7 @@ export class SheetStructure {
 
     openMenuForSelection() {
         const range = this.sheet.range();
-        if (this.wholeRows(range) && range.top < this.model.rows.length) this.openRowMenu(range.top);
+        if (this.wholeRows(range) && range.top < this.view.length) this.openRowMenu(range.top);
         else if (this.sheet.columnCount) this.openColumnMenu(this.sheet.selection.focus.col);
     }
 
@@ -101,7 +111,7 @@ export class SheetStructure {
         }
         const target = this.sheet.targetOf(event);
         if (!target || target.kind === "cell") return;
-        if (target.kind === "row" && target.row >= this.model.rows.length) return;
+        if (target.kind === "row" && target.row >= this.view.length) return;
         event.preventDefault();
         this.sheet.commit();
         if (target.kind === "column") this.openColumnMenu(target.col);
@@ -124,26 +134,37 @@ export class SheetStructure {
             this.sheet.selectTarget({ kind: "row", row }, false);
             return { top: row, bottom: row };
         }
-        return { top: range.top, bottom: Math.min(range.bottom, this.model.rows.length - 1) };
+        return { top: range.top, bottom: Math.min(range.bottom, this.view.length - 1) };
+    }
+
+    // The ids of the rows shown from top to bottom.
+    rowIds(top, bottom) {
+        const ids = [];
+        for (let row = top; row <= bottom; row++) ids.push(this.sheet.rowAt(row).id);
+        return ids;
     }
 
     // Under its button, or the row number clicked, else under the selected
-    // cell's row number (which is in view), else the sheet's top.
+    // cell's row number (which is in view), else the sheet's top. Rows are
+    // inserted right above the top row or below the bottom one, moved above
+    // the row shown before them or below the one after it, also while rows
+    // between are hidden.
     openRowMenu(row, opener = null, anchor = null) {
-        if (row >= this.model.rows.length) return;
+        if (row >= this.view.length) return;
         const { top, bottom } = this.menuRows(row);
         const count = bottom - top + 1;
-        const ids = () => this.model.rows.slice(top, bottom + 1).map((data) => data.id);
+        const ids = () => this.rowIds(top, bottom);
+        const view = this.view;
         const t = this.i18n;
         const items = [
-            { label: t.insert_above || "Insert row above", action: () => this.insertRows(top, count) },
-            { label: t.insert_below || "Insert row below", action: () => this.insertRows(bottom + 1, count) },
+            { label: t.insert_above || "Insert row above", action: () => this.insertRows(view.modelIndex(top), count) },
+            { label: t.insert_below || "Insert row below", action: () => this.insertRows(view.modelIndex(bottom) + 1, count) },
         ];
         if (this.sortable) {
             items.push({ separator: true });
-            if (top > 0) items.push({ label: t.move_up || "Move row up", action: () => this.moveRows(ids(), top - 1) });
-            if (bottom < this.model.rows.length - 1) {
-                items.push({ label: t.move_down || "Move row down", action: () => this.moveRows(ids(), top + 1) });
+            if (top > 0) items.push({ label: t.move_up || "Move row up", action: () => this.moveRows(ids(), view.modelIndex(top - 1)) });
+            if (bottom < view.length - 1) {
+                items.push({ label: t.move_down || "Move row down", action: () => this.moveRows(ids(), view.modelIndex(bottom + 1) + 1) });
             }
         }
         items.push({ separator: true }, { label: t.delete_rows || "Delete rows", action: () => this.deleteRows(ids(), top) });
@@ -170,6 +191,9 @@ export class SheetStructure {
                 { separator: true },
             );
         }
+        items.push({ label: t.filter || "Filter…", action: () => this.filter.open(key, this.header(col) || this.renderer.scroller) });
+        if (this.view.columnFilter(key)) items.push({ label: t.clear_filters || "Clear filters", action: () => this.sheet.clearFilters() });
+        items.push({ separator: true });
         // Frozen columns are a leading run: a column isn't inserted or moved into or out of it
         const frozen = this.renderer.frozenCount();
         if (this.model.extraColumns) {
@@ -221,16 +245,20 @@ export class SheetStructure {
 
     // --- Rows and columns ---
 
-    // Inserted rows are selected.
+    // Rows inserted before the model's row at index are selected (they're
+    // shown, as rows added while filtered are).
     insertRows(index, count) {
         this.model.insertRows(index, count);
-        this.selectRows(index, index + count - 1);
+        const top = this.view.displayIndex(index);
+        this.selectRows(top, top + count - 1);
     }
 
-    // Moved rows stay selected; toIndex is where they start afterwards.
-    moveRows(ids, toIndex) {
-        this.model.moveRows(ids, toIndex);
-        const top = this.model.rowIndex(ids[0]);
+    // Moved rows stay selected; they go before the model's row at index (its
+    // length: after the last), however many of them were above it.
+    moveRows(ids, index) {
+        const above = ids.filter((id) => this.model.rowIndex(id) < index).length;
+        this.model.moveRows(ids, index - above);
+        const top = this.view.displayIndex(this.model.rowIndex(ids[0]));
         this.selectRows(top, top + ids.length - 1);
     }
 
@@ -386,16 +414,15 @@ export class SheetStructure {
     // Let go outside the grid, nothing moves.
     startRowDrag(row) {
         const { top, bottom } = this.menuRows(row);
-        const ids = this.model.rows.slice(top, bottom + 1).map((data) => data.id);
+        const ids = this.rowIds(top, bottom);
         this.pointerDrag(
             (event) => this.renderer.showDropLine(this.overGrid(event) ? this.renderer.dropIndex(event.clientY) : null),
             (event) => {
                 this.renderer.showDropLine(null);
                 if (!event || !this.overGrid(event)) return;
-                // Dropped before the row at index: moved rows above it don't count
+                // Dropped before the row shown at index, or after the last shown
                 const index = this.renderer.dropIndex(event.clientY);
-                const above = ids.filter((id) => this.model.rowIndex(id) < index).length;
-                this.moveRows(ids, index - above);
+                this.moveRows(ids, index < this.view.length ? this.view.modelIndex(index) : this.view.addIndex());
             },
         );
     }

@@ -8,7 +8,7 @@ module Mensa
       attr_reader :name, :height
 
       def initialize(columns:, form: nil, attribute: nil, name: nil, rows: [], extra_columns: false,
-        extra_types: [:text], sortable: true, errors: {}, height: nil, label: nil, submit: :sheet, rows_url: nil)
+        extra_types: [:text], sortable: true, errors: {}, height: nil, label: nil, submit: :sheet, rows_url: nil, filter_errors: false)
         raise ArgumentError, "sheet needs a form and an attribute, or name:" if name.blank? && (form.nil? || attribute.blank?)
         # An extra choice column would have no options
         raise ArgumentError, "an extra column can't be a choice" if extra_types.map(&:to_sym).include?(:choice)
@@ -26,6 +26,7 @@ module Mensa
         @extra_types = extra_types
         @sortable = sortable
         @errors = errors
+        @filter_errors = filter_errors ? true : false
         @height = height
         @label = label || default_label(form, attribute)
         # With submit: :changes an edit is sent by the id of its row: a row without one couldn't be named
@@ -45,6 +46,7 @@ module Mensa
           sortable: @sortable ? true : false,
           submit: @submit.to_s,
           errors: @errors,
+          filterErrors: @filter_errors,
           label: @label,
           locale: I18n.locale.to_s,
           storageKey: "mensa:sheet:#{name}",

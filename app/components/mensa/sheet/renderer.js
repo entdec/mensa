@@ -4,9 +4,11 @@ import { valueText } from "mensa/components/sheet/editors";
 
 // Draws a sheet's model as a grid: the header, and only the rows in view
 // (plus OVERSCAN either side) between two spacers that keep the scroll height.
-// Rows are indexed 0…model.rows.length, the last being the empty row below
-// the last; columns 0…model.columns.length - 1. Cells carry data-row and
-// data-col.
+// The rows are those options.view shows (mensa/sheet/view), indexed by their
+// display index 0…view.length, the last being the empty row below the last;
+// a row's number is its place in the model. Columns are 0…model.columns.length
+// - 1. Cells carry data-row (the display index) and data-col. A filtered
+// column's header has a mark.
 //
 // What's selected is asked of options.selection() ({anchor, focus}) and
 // options.range() ({top, left, bottom, right}), so the controller owns it, as
@@ -27,12 +29,15 @@ const CHEVRON =
     '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd"/></svg>';
 const GRIP =
     '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="7" cy="5" r="1.5"/><circle cx="13" cy="5" r="1.5"/><circle cx="7" cy="10" r="1.5"/><circle cx="13" cy="10" r="1.5"/><circle cx="7" cy="15" r="1.5"/><circle cx="13" cy="15" r="1.5"/></svg>';
+const FUNNEL =
+    '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M2.63 3.37A.75.75 0 0 1 3.25 2.5h13.5a.75.75 0 0 1 .58 1.22L12 10.27v5.48a.75.75 0 0 1-.42.67l-3 1.5A.75.75 0 0 1 7.5 17.25v-6.98L2.67 3.72a.75.75 0 0 1-.04-.35Z" clip-rule="evenodd"/></svg>';
 
 export class SheetRenderer {
     constructor(element, model, options = {}) {
         this.element = element;
         this.model = model;
         this.options = options;
+        this.view = options.view;
         this.i18n = options.i18n || {};
         this.id = options.id || `mensa-sheet-${Math.random().toString(36).slice(2, 10)}`;
         // Bumped on every change of the model: the drawn rows are kept while
@@ -42,9 +47,14 @@ export class SheetRenderer {
         this.build();
     }
 
-    // The empty row below the last counts as a row.
+    // The rows shown; the empty row below the last counts as a row.
     get rowCount() {
-        return this.model.rows.length + 1;
+        return this.view.length + 1;
+    }
+
+    // The model's row at a display index, undefined for the empty row.
+    rowAt(row) {
+        return this.model.rows[this.view.modelIndex(row)];
     }
 
     build() {
@@ -92,7 +102,8 @@ export class SheetRenderer {
         this.table.setAttribute("aria-rowcount", this.rowCount + 1);
         this.table.setAttribute("aria-colcount", columns.length + 1);
 
-        const signature = columns.map((column) => `${column.key}:${column.label}:${column.type}:${column.frozen ? 1 : 0}`).join("|");
+        const filtered = (column) => (this.view.columnFilter(column.key) ? 1 : 0);
+        const signature = columns.map((column) => `${column.key}:${column.label}:${column.type}:${column.frozen ? 1 : 0}:${filtered(column)}`).join("|");
         if (signature !== this.columnsSignature) {
             this.columnsSignature = signature;
             this.renderHeader(columns);
@@ -192,7 +203,18 @@ export class SheetRenderer {
             const resize = document.createElement("span");
             resize.className = "mensa-sheet__resize";
             resize.setAttribute("aria-hidden", "true");
-            th.append(label, this.menuButton(this.i18n.column_menu || "Column menu"), resize);
+            th.append(label);
+            if (this.view.columnFilter(column.key)) {
+                th.classList.add("mensa-sheet__header--filtered");
+                const mark = document.createElement("span");
+                mark.className = "mensa-sheet__filter-mark";
+                mark.setAttribute("role", "img");
+                mark.setAttribute("aria-label", this.i18n.filtered || "Filtered");
+                mark.title = this.i18n.filtered || "Filtered";
+                mark.innerHTML = FUNNEL;
+                th.append(mark);
+            }
+            th.append(this.menuButton(this.i18n.column_menu || "Column menu"), resize);
             tr.appendChild(th);
         });
         this.thead.replaceChildren(tr);
@@ -230,7 +252,7 @@ export class SheetRenderer {
     }
 
     renderRow(row, columns) {
-        const data = this.model.rows[row];
+        const data = this.rowAt(row);
         const tr = document.createElement("tr");
         tr.className = "mensa-sheet__row";
         tr.setAttribute("role", "row");
@@ -261,7 +283,7 @@ export class SheetRenderer {
             }
             const label = document.createElement("span");
             label.className = "mensa-sheet__row-label";
-            label.textContent = row + 1;
+            label.textContent = this.view.modelIndex(row) + 1;
             number.append(label, this.menuButton(this.i18n.row_menu || "Row menu"));
         }
         tr.appendChild(number);
@@ -379,7 +401,7 @@ export class SheetRenderer {
         const focus = this.options.selection?.()?.focus;
         const range = this.options.range?.();
         if (focus && range) {
-            const lastRow = Math.max(this.model.rows.length - 1, 0);
+            const lastRow = Math.max(this.view.length - 1, 0);
             const columns = range.top === 0 && range.bottom >= lastRow;
             const rows = range.left === 0 && range.right === this.model.columns.length - 1;
             this.thead.querySelectorAll("th[data-col]").forEach((th) => {
@@ -475,12 +497,12 @@ export class SheetRenderer {
         };
     }
 
-    // Where rows dropped at the pointer would go: before the row at the
-    // returned index (rows.length: after the last).
+    // Where rows dropped at the pointer would go: before the row shown at the
+    // returned index (view.length: after the last).
     dropIndex(clientY) {
         if (!this.rowHeight) return 0;
         const top = this.tbody.getBoundingClientRect().top;
-        return Math.min(Math.max(Math.round((clientY - top) / this.rowHeight), 0), this.model.rows.length);
+        return Math.min(Math.max(Math.round((clientY - top) / this.rowHeight), 0), this.view.length);
     }
 
     // A line where dropped rows would go; null hides it.

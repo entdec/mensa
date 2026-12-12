@@ -643,6 +643,8 @@ the form submits. The options:
 - `sortable:` (default true) lets rows be dragged and sorted by a column.
 - `errors:` as below, `label:` the grid's accessible name (by default the
   attribute's name) and `height:` a CSS length for the sheet's height.
+- `filter_errors:` (default false) starts the sheet showing only the rows with
+  errors (see "Filters").
 
 Types are `text`, `long_text` (its first line is shown, edited in a larger
 field; Enter is a new line, Cmd/Ctrl+Enter saves), `number` (a decimal comma
@@ -748,18 +750,48 @@ tab-separated text (from and to Excel, Numbers or Google Sheets), adding rows
 (and, with `extra_columns`, columns) as needed; one value pasted over a range
 fills it. Cmd/Ctrl+Z undoes, Shift+Cmd/Ctrl+Z or Ctrl+Y redoes. Shift+F10 or
 the context menu key opens the menu of the selected row or column, which has
-the other actions. Typing in the empty row below the last adds a row. Columns'
-widths are dragged at their edge and kept in the browser.
+the other actions (a column's has "Filter…"). Typing in the empty row below
+the last adds a row. Columns' widths are dragged at their edge and kept in the
+browser. While rows are filtered, the keys, copy, paste, fill and Delete act on
+the rows shown.
 
 ### Errors
 
 The app's `errors:` are `{"<row id>" => {"<column key>" => "message",
 "_row" => "message"}}`. A cell's error marks the cell, shows its message on
 hover and is in its accessible description; a `_row` error marks the row's
-number. A row with any error is tinted red across, frozen columns included
-(`mensa-sheet__row--error`), and stays so until its errors clear. An error stays until its cell's value (for `_row`, any of the row's
-values) changes. Errors never block submitting, nor do the sheet's own marks (a value
-that doesn't fit, a required cell left empty).
+number. A row with an error is tinted red across
+(`mensa-sheet__row--error`). An error stays until its cell's value (for
+`_row`, any of the row's values) changes. Errors never block submitting, nor
+do the sheet's own marks (a value that doesn't fit, a required cell left
+empty).
+
+### Filters
+
+A sheet filters its rows as a spreadsheet does. A column's menu has
+"Filter…": the column's values as shown (the most common first, empty ones as
+"(Empty)"), each with a check box, and a search field over them; only rows
+whose value is checked are shown. A column with very many values lists the
+500 most common, the search finds the others. While some row has an error,
+"Rows with errors" above the sheet shows only the rows with an error then.
+Conditions combine: a row is shown when it matches all of them. A filtered
+column's header has a mark; "Clear filters", in its menu and above the sheet,
+shows every row again.
+
+A filter is applied when it's set: a row edited afterwards stays shown (a
+fixed row with the errors filter too), and a row added is shown, until a
+filter is set again. While filtered the selection, keys, copy, paste, fill and
+Delete act on the rows shown, rows pasted past the last shown or typed in the
+empty row are added after it, and undo and redo work across filtering. Row
+numbers are the rows' places in the sheet.
+
+Filters are a view, like the selection: they're not submitted, nor kept in
+the browser. The page sets the errors filter with `filter_errors: true`, or
+on the element:
+
+```js
+document.querySelector("mensa-sheet").filterErrors(true) // false shows all rows again
+```
 
 ### Editors of your own
 

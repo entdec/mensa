@@ -47,6 +47,16 @@ nl:
       required: Verplicht
       loading: "Rijen laden…"
       load_failed: "De rijen konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen."
+      filter: "Filteren…"
+      filtered: Gefilterd
+      filter_dialog: "%{column} filteren"
+      filter_search: Waarden zoeken
+      filter_select_all: Alles selecteren
+      filter_more: "Meer waarden: zoek om ze te vinden"
+      filter_empty: "(Leeg)"
+      filter_errors: Rijen met fouten
+      filter_shown: "%{shown} van %{count} rijen getoond"
+      clear_filters: Filters wissen
     tour:
       ui:
         next: Volgende

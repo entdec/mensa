@@ -37,6 +37,8 @@ function editorsFor(type, value) {
       rows: [{ id: "1", a: value }],
       setCells: (cells) => changes.push(...cells)
     },
+    view: { addIndex: () => 1 },
+    rowAt: (row) => sheet.model.rows[row],
     renderer: { scrollIntoView() {}, cellAt: () => "cell" },
     element: { contains: () => false },
     render() {},

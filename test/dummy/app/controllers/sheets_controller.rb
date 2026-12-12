@@ -14,6 +14,7 @@
 # ?changes=1 makes the sheet submit only what changed (every row has an id then),
 # read back with Mensa::Sheet.parse_changes and shown as it was read.
 # ?frozen=1 freezes the question column, ?frozen=2 the price column too.
+# ?filter_errors=1 starts the sheet showing only the rows with errors.
 # Saved, the sheet is shown again with the columns and rows parse returned, so
 # extra columns stay.
 class SheetsController < ApplicationController

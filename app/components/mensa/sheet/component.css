@@ -46,8 +46,9 @@ mensa-sheet {
     @apply sticky z-[3] bg-white dark:bg-gray-800;
 }
 
-/* A row with an error: tinted across, frozen cells and the row number too (a tint on the tr
-   would hide behind their backgrounds). :where, so the cells' own tints are the more specific and show. */
+/* A row with an error: its cells tinted across, frozen ones too (a tint on the tr would hide behind
+   their backgrounds); the row number keeps its own look, marked only by a _row error.
+   :where, so the cells' own tints are the more specific and show. */
 :where(.mensa-sheet__row--error > .mensa-sheet__cell) {
     @apply bg-red-50 dark:bg-red-950;
 }
@@ -225,3 +226,78 @@ mensa-sheet {
     @apply my-1 border-t border-gray-200 dark:border-gray-600;
 }
 
+/* A filtered column's header: its mark left of the menu button. */
+.mensa-sheet__header--filtered[data-col] {
+    @apply pr-12;
+}
+
+.mensa-sheet__filter-mark {
+    @apply absolute top-1/2 right-6 -translate-y-1/2 flex items-center text-primary-600 dark:text-primary-400;
+}
+
+.mensa-sheet__filter-mark svg {
+    @apply size-3.5;
+}
+
+/* Above the grid while some row has an error or rows are filtered. */
+.mensa-sheet__filters {
+    @apply flex flex-wrap items-center gap-2 mb-2 text-xs text-gray-600 dark:text-gray-300;
+}
+
+.mensa-sheet__filters[hidden],
+.mensa-sheet__filters [hidden] {
+    @apply hidden;
+}
+
+.mensa-sheet__filters-button {
+    @apply rounded-md border-0 px-2 py-0.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600;
+}
+
+.mensa-sheet__filters-errors[aria-pressed="true"] {
+    @apply bg-red-100 dark:bg-red-900/60 text-red-800 dark:text-red-200 hover:bg-red-200 dark:hover:bg-red-900;
+}
+
+/* A column's filter: its values with check boxes, under its header. */
+.mensa-sheet__filter {
+    @apply absolute z-30 flex flex-col w-64 max-w-full rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 p-2 text-sm text-gray-900 dark:text-gray-100 shadow-lg;
+}
+
+.mensa-sheet .mensa-sheet__filter-search {
+    @apply block w-full mb-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-2 py-1 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500;
+}
+
+.mensa-sheet__filter-values {
+    @apply max-h-64 overflow-y-auto;
+}
+
+.mensa-sheet__filter-value {
+    @apply flex items-center justify-between gap-2 rounded px-1 hover:bg-gray-100 dark:hover:bg-gray-700;
+}
+
+.mensa-sheet__filter-value[hidden] {
+    @apply hidden;
+}
+
+.mensa-sheet__filter-value label {
+    @apply flex min-w-0 flex-1 items-center gap-2 py-1 cursor-pointer;
+}
+
+.mensa-sheet__filter-value label span {
+    @apply truncate;
+}
+
+.mensa-sheet__filter-all {
+    @apply border-b border-gray-200 dark:border-gray-600 mb-1 font-medium;
+}
+
+.mensa-sheet__filter-count {
+    @apply text-xs text-gray-400 dark:text-gray-500;
+}
+
+.mensa-sheet__filter-more {
+    @apply mt-1 px-1 text-xs text-gray-500 dark:text-gray-400;
+}
+
+.mensa-sheet__filter-more[hidden] {
+    @apply hidden;
+}

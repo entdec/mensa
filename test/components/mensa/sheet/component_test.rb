@@ -201,4 +201,21 @@ class SheetComponentTest < ViewComponent::TestCase
     render_inline(Mensa::Sheet::Component.new(columns: COLUMNS, name: "x", rows_url: "/rows.json", submit: :changes))
     assert_equal "", input[:value].to_s
   end
+
+  test "filter_errors: true is in the config, off by default" do
+    render_inline(component)
+    assert_equal false, config["filterErrors"]
+
+    render_inline(component(filter_errors: true))
+    assert_equal true, config["filterErrors"]
+  end
+
+  test "the config has the filters' labels" do
+    render_inline(component)
+
+    assert_equal "Filter…", config["i18n"]["filter"]
+    assert_equal "Rows with errors", config["i18n"]["filter_errors"]
+    assert_equal "Clear filters", config["i18n"]["clear_filters"]
+    assert_equal "(Empty)", config["i18n"]["filter_empty"]
+  end
 end
