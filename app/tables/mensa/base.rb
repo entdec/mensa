@@ -300,6 +300,11 @@ module Mensa
       config[:turbo_frame_id]
     end
 
+    # The SQL that differs between databases, for the database of its model
+    def adapter
+      @adapter ||= Mensa::Adapters.for(model.respond_to?(:connection) ? model.connection : nil)
+    end
+
     # Whether its rows' links carry its state (navigation_context): only when the page they lead to has a controller
     # that includes Mensa::TableNavigation, which reads it; other links stay short. Decided once, by the first row's
     # link, as a table's rows lead to the same kind of page

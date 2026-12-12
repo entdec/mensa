@@ -12,6 +12,10 @@ module Mensa
     belongs_to :user, optional: true
     has_one_attached :asset
 
+    # JSON, also where the column is text (MariaDB), and not a column default
+    # in MySQL
+    attribute :config, :json, default: -> { {} }
+
     validates :table_name, presence: true
     validates :status, inclusion: {in: STATUSES}
     validates :repeat, inclusion: {in: REPEATS}
@@ -21,13 +25,7 @@ module Mensa
     scope :for_table, ->(table_name, params: nil) {
       relation = where(table_name: table_name.to_s)
       table_params = Mensa::TableParams.normalize(params)
-      config_params = "#{quoted_table_name}.config -> 'params'"
-
-      if table_params.blank?
-        relation.where("COALESCE(#{config_params}, '{}'::jsonb) = '{}'::jsonb")
-      else
-        relation.where("#{config_params} = ?::jsonb", table_params.to_json)
-      end
+      relation.where(Mensa::Adapters.for(connection).json_key_equals("#{quoted_table_name}.config", "params", table_params))
     }
     scope :for_user, ->(user) { where(user_id: user.respond_to?(:id) ? user&.id : user) }
     scope :completed, -> { where(status: "completed") }

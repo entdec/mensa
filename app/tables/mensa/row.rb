@@ -32,12 +32,12 @@ module Mensa
 
     # In a tree, whether it has children shown
     def children?
-      tree_value(:children) ? true : false
+      tree_flag(:children) == true
     end
 
     # In a filtered tree, whether it's there only as an ancestor of a match
     def context?
-      table.tree? && tree_value(:matched) == false
+      table.tree? && tree_flag(:matched) == false
     end
 
     def id
@@ -61,6 +61,11 @@ module Mensa
     def tree_value(name)
       key = "mensa_tree_#{name}"
       record[key] if record.respond_to?(:has_attribute?) && record.has_attribute?(key)
+    end
+
+    # MySQL and SQLite give a boolean as 1 or 0
+    def tree_flag(name)
+      ActiveModel::Type::Boolean.new.cast(tree_value(name))
     end
 
     # The table's state, for the page it links to to step through its records, when that page's controller reads it

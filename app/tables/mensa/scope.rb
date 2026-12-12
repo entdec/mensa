@@ -144,7 +144,7 @@ module Mensa
         next unless %w[asc desc].include?(v)
 
         attribute = col&.attribute_for_condition || k
-        "#{attribute} #{v} NULLS LAST"
+        adapter.order(attribute, v)
       }.join(", ")
 
       clause.presence && Arel.sql(clause)

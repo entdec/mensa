@@ -57,7 +57,7 @@ module Mensa
 
     def group_order_clause
       direction = (group_column.sort_direction == :desc) ? "desc" : "asc"
-      "#{group_column.attribute_for_condition} #{direction} NULLS LAST"
+      adapter.order(group_column.attribute_for_condition, direction)
     end
 
     def group_select

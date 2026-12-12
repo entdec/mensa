@@ -1,11 +1,10 @@
 PATH
   remote: .
   specs:
-    mensa (0.12.0)
+    mensa (0.13.0)
       csv
       importmap-rails
       pagy (>= 43)
-      pg (>= 1.6)
       rails (>= 7.1)
       rubyzip (>= 1.2.2)
       stimulus-rails
@@ -314,6 +313,14 @@ GEM
       actionpack (>= 6.1)
       activesupport (>= 6.1)
       sprockets (>= 3.0.0)
+    sqlite3 (2.10.2-aarch64-linux-gnu)
+    sqlite3 (2.10.2-aarch64-linux-musl)
+    sqlite3 (2.10.2-arm-linux-gnu)
+    sqlite3 (2.10.2-arm-linux-musl)
+    sqlite3 (2.10.2-arm64-darwin)
+    sqlite3 (2.10.2-x86_64-darwin)
+    sqlite3 (2.10.2-x86_64-linux-gnu)
+    sqlite3 (2.10.2-x86_64-linux-musl)
     standard (1.55.0)
       language_server-protocol (~> 3.17.0.2)
       lint_roller (~> 1.0)
@@ -338,6 +345,8 @@ GEM
     tailwindcss-ruby (3.4.19-x86_64-linux)
     thor (1.5.0)
     timeout (0.6.1)
+    trilogy (2.13.3)
+      bigdecimal
     tsort (0.2.0)
     turbo-rails (2.0.23)
       actionpack (>= 7.1.0)
@@ -385,6 +394,7 @@ DEPENDENCIES
   debug
   mensa!
   overmind
+  pg (>= 1.6)
   pry
   puma
   rack-mini-profiler
@@ -395,7 +405,9 @@ DEPENDENCIES
   selenium-webdriver (~> 4.17)
   shipkit!
   sprockets-rails
+  sqlite3
   standard
+  trilogy
 
 BUNDLED WITH
    2.6.9

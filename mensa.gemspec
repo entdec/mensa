@@ -35,7 +35,6 @@ Gem::Specification.new do |spec|
   spec.add_dependency "csv"
   spec.add_dependency "rubyzip", ">= 1.2.2"
   spec.add_dependency "pagy", ">=43"
-  spec.add_dependency "pg", ">= 1.6"
   spec.add_dependency "view_component", ">=3"
 
   spec.add_dependency "tailwindcss-rails", ">= 3.3", "< 5"

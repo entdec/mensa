@@ -30,6 +30,10 @@ services:
       DEV_ENV_KIND: ${ENV_KIND}
       DB_HOST: postgres
       REDIS_URL: redis://redis:6379/1
+      # Mensa::Adapters::Mysql is tested against it (test/adapters/mysql_test.rb)
+      MYSQL_URL: trilogy://root:mysql@mysql:3306/mensa_test
+      # And Mensa::Adapters::Mariadb against it (test/adapters/mariadb_test.rb)
+      MARIADB_URL: trilogy://root:mariadb@mariadb:3306/mensa_test
       # See SELENIUM_URL in env.conf
       SELENIUM_URL: ${SELENIUM_URL}
       CAPYBARA_APP_HOST: ${CAPYBARA_APP_HOST}
@@ -50,6 +54,10 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      mysql:
+        condition: service_healthy
+      mariadb:
+        condition: service_healthy
       selenium:
         condition: service_healthy
 
@@ -67,6 +75,36 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+
+  mysql:
+    image: mysql:8.4
+    labels: *env-labels
+    restart: ${ENV_RESTART:-no}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: mysql
+      MYSQL_DATABASE: mensa_test
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pmysql"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  mariadb:
+    image: mariadb:11.4
+    labels: *env-labels
+    restart: ${ENV_RESTART:-no}
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    environment:
+      MARIADB_ROOT_PASSWORD: mariadb
+      MARIADB_DATABASE: mensa_test
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
 
   redis:
     image: valkey/valkey:8
@@ -95,6 +133,10 @@ services:
 
 volumes:
   postgres-data:
+    labels: *env-labels
+  mysql-data:
+    labels: *env-labels
+  mariadb-data:
     labels: *env-labels
 
 networks:

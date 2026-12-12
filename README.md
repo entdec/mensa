@@ -1,7 +1,7 @@
 # Mensa
 
 Fast and awesome tables, with pagination, sorting, filtering, batch processing, column hiding, column ordering and custom views.
-Due to search, it only works with postgresql at the moment.
+It works with PostgreSQL, MySQL 8, MariaDB 10.2 and SQLite 3.25 or newer; fuzzy search needs PostgreSQL, see [Databases](#databases).
 
 ![table](./docs/table.png)
 ![filters](./docs/filters1.png)
@@ -758,6 +758,13 @@ edited.
 
 See [de](https://github.com/tdegrunt/de#readme).
 
+Next to the dummy app's PostgreSQL, the environment has a MySQL 8.4
+(`MYSQL_URL`) and a MariaDB 11.4 (`MARIADB_URL`). `bin/rails test` runs the
+shared tests of `test/adapters/adapter_examples.rb` against them
+(`mysql_test.rb`, `mariadb_test.rb`) and against SQLite in memory
+(`sqlite_test.rb`), see [Databases](#databases). Without `MYSQL_URL` or
+`MARIADB_URL` those tests don't run.
+
 ### Docs
 
 Using the following in your view will render Mensa::Table::Component
@@ -791,6 +798,37 @@ Always use `bundle` to install the gem. Next use the install generator to instal
 $ rails g mensa:install
 $ rails mensa:install:migrations
 ```
+
+### Databases
+
+Mensa writes some SQL of its own: for search, filters, sorting rows without a
+value last, trees and exports. What differs between databases is in an adapter
+per database, `Mensa::Adapters::Postgresql`, `Mysql`, `Mariadb` and `Sqlite`, picked by
+the connection of a table's model, so tables on models in other databases
+each get theirs.
+
+|  | PostgreSQL | MySQL 8+ | MariaDB 10.2+ | SQLite 3.25+ |
+|---|---|---|---|---|
+| Search, filters, sorting, grouping, trees, exports | yes | yes | yes | yes |
+| Fuzzy search (`config.search = :fuzzy`) | yes, with the `pg_trgm` extension | no, basic search instead | no, basic search instead | no, basic search instead |
+| Ignoring case in search and `matches` | yes | yes | yes | ASCII letters only |
+| Mensa's tables' ids and settings | `uuid`, `jsonb` | text ids Mensa makes, `json` | text ids Mensa makes, `json` (text with a check) | text ids Mensa makes, `json` |
+| Tested | the whole suite, browser tests too | Mensa's own SQL, against MySQL 8.4 | Mensa's own SQL, against MariaDB 11.4 | Mensa's own SQL, in memory |
+
+PostgreSQL is what the dummy app and so every test runs on. For MySQL,
+MariaDB and SQLite the tests run what differs between the databases (search,
+filters, sorting rows without a value last, grouping, trees and their pages,
+exports' JSON and Mensa's migrations) against a real database, the same tests
+for each (`test/adapters`). MariaDB's JSON is text, so it compares JSON
+values with `JSON_CONTAINS` both ways rather than MySQL's `CAST(... AS JSON)`.
+The oldest versions in the table are what the SQL needs (recursive queries,
+window functions), not what's tested. On MySQL and MariaDB, sorting a scope
+that uses `DISTINCT` on a column it doesn't select may fail: rows without a
+value are sorted last with an `IS NULL` term, which they then want selected.
+
+The migrations give the `user` references the type of your `users` table's
+id. Add the gem of your database (`pg`, `mysql2` or `trilogy`, `sqlite3`) to
+your app, Mensa doesn't bring one.
 
 Next you can run the generator to generate a table:
 
@@ -957,7 +995,7 @@ real database, using the same code paths as requests do:
   the first values of its `collection` or a value that fits the column's type, and
   with input the column's type can't hold (e.g. "not a number"). The filter pill's
   text is built. `is_current` is skipped when `Current` has no value for the column.
-- **Search**: basic and fuzzy search (when `pg_trgm` is enabled) for a word taken
+- **Search**: basic and fuzzy search (on PostgreSQL with `pg_trgm` enabled) for a word taken
   from the records.
 - **Rendering**: the `table` helper as your views call it, the rows and filter pills
   as Mensa's controller renders them, the row link and every row action.

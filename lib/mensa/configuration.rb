@@ -163,7 +163,7 @@ module Mensa
 
     # :front or :back (default)
     option :row_actions_position, default: :back
-    # It's either :basic or :fuzzy, for fuzzy search you need to have `pg_trgm` extension installed
+    # It's either :basic or :fuzzy. Fuzzy search needs PostgreSQL with the `pg_trgm` extension, elsewhere it's basic
     option :search, default: :basic
     # Explain the table's features the first time a user sees them (and on ?)
     option :tour, default: true

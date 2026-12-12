@@ -10,7 +10,8 @@ module Mensa
   #
   # One recursive query, over the table's scope, gives every row shown its
   # depth, its path (its rank among its siblings at each level, so ordering by
-  # it is depth first), whether it matched and whether it has children shown.
+  # it is depth first), the rank of its top-level row, whether it matched and
+  # whether it has children shown. The path's form is the database adapter's.
   module Tree
     extend ActiveSupport::Concern
 
@@ -34,8 +35,8 @@ module Mensa
       [config[:tree_page_size].to_i, 1].max
     end
 
-    # The subquery giving each row shown its place: id, depth, path, matched,
-    # children
+    # The subquery giving each row shown its place: id, depth, path, root_rank,
+    # matched, children
     def tree_sql
       @tree_sql ||= build_tree_sql
     end
@@ -62,7 +63,7 @@ module Mensa
     # The pages: the first and last top-level rank of each, and its rows
     def tree_pages
       @tree_pages ||= begin
-        counts = model.connection.select_rows("SELECT path[1], COUNT(*) FROM (#{tree_sql}) #{TREE_ALIAS} GROUP BY 1 ORDER BY 1")
+        counts = model.connection.select_rows("SELECT root_rank, COUNT(*) FROM (#{tree_sql}) #{TREE_ALIAS} GROUP BY root_rank ORDER BY root_rank")
         pages = []
         counts.each do |root, count|
           root = root.to_i
@@ -87,7 +88,7 @@ module Mensa
       page = tree_pages[tree_page_number - 1]
       return selected_scope.none unless page
 
-      selected_scope.where(Arel.sql("#{TREE_ALIAS}.path[1] BETWEEN #{page[:first].to_i} AND #{page[:last].to_i}"))
+      selected_scope.where(Arel.sql("#{TREE_ALIAS}.root_rank BETWEEN #{page[:first].to_i} AND #{page[:last].to_i}"))
     end
 
     def tree_paging
@@ -101,7 +102,7 @@ module Mensa
       model_table = model.quoted_table_name
       primary_key = "#{model_table}.#{connection.quote_column_name(model.primary_key)}"
       parent = "#{model_table}.#{connection.quote_column_name(tree_parent_column)}"
-      position = tree_position_column ? "#{model_table}.#{connection.quote_column_name(tree_position_column)}" : "NULL::integer"
+      position = tree_position_column ? "#{model_table}.#{connection.quote_column_name(tree_position_column)}" : adapter.null_integer
 
       base = scope.unscope(:select, :order, :limit, :offset)
         .select(Arel.sql("DISTINCT #{primary_key} AS id, #{parent} AS parent_id, #{position} AS position"))
@@ -127,28 +128,32 @@ module Mensa
         "mensa_visible AS (SELECT mensa_base.*, TRUE AS matched FROM mensa_base),\n"
       end
 
+      # A row is at the top when its parent isn't shown. Its rank among its
+      # siblings is sibling_rank, as RANK is a function in MySQL
       <<~SQL.squish
         WITH RECURSIVE
           mensa_base AS (#{base.to_sql}),
-          mensa_matched AS (#{filtering ? matched.to_sql : "SELECT NULL AS id WHERE FALSE"}),
+          mensa_matched AS (#{filtering ? matched.to_sql : "SELECT id FROM mensa_base WHERE 1 = 0"}),
           #{visible}
-          mensa_ranked AS (
-            SELECT mensa_visible.*, mensa_root.root,
-              ROW_NUMBER() OVER (PARTITION BY CASE WHEN mensa_root.root THEN NULL ELSE mensa_visible.parent_id END
-                ORDER BY mensa_visible.position NULLS LAST, mensa_visible.id) AS rank
+          mensa_rooted AS (
+            SELECT mensa_visible.*,
+              mensa_visible.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM mensa_visible parents WHERE parents.id = mensa_visible.parent_id) AS root
             FROM mensa_visible
-            CROSS JOIN LATERAL (
-              SELECT mensa_visible.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM mensa_visible parents WHERE parents.id = mensa_visible.parent_id) AS root
-            ) mensa_root
           ),
-          mensa_walk(id, depth, path) AS (
-            SELECT id, 0, ARRAY[rank] FROM mensa_ranked WHERE root
+          mensa_ranked AS (
+            SELECT mensa_rooted.*,
+              ROW_NUMBER() OVER (PARTITION BY CASE WHEN mensa_rooted.root THEN NULL ELSE mensa_rooted.parent_id END
+                ORDER BY #{adapter.order("mensa_rooted.position", "asc")}, mensa_rooted.id) AS sibling_rank
+            FROM mensa_rooted
+          ),
+          mensa_walk(id, depth, path, root_rank) AS (
+            SELECT id, 0, #{adapter.tree_path("sibling_rank")}, sibling_rank FROM mensa_ranked WHERE root
             UNION ALL
-            SELECT mensa_ranked.id, mensa_walk.depth + 1, mensa_walk.path || mensa_ranked.rank
+            SELECT mensa_ranked.id, mensa_walk.depth + 1, #{adapter.tree_path_append("mensa_walk.path", "mensa_ranked.sibling_rank")}, mensa_walk.root_rank
             FROM mensa_ranked JOIN mensa_walk ON mensa_ranked.parent_id = mensa_walk.id
             WHERE NOT mensa_ranked.root AND mensa_walk.depth < #{MAX_DEPTH}
           )
-        SELECT mensa_walk.id, mensa_walk.depth, mensa_walk.path, mensa_ranked.matched,
+        SELECT mensa_walk.id, mensa_walk.depth, mensa_walk.path, mensa_walk.root_rank, mensa_ranked.matched,
           EXISTS (SELECT 1 FROM mensa_visible children WHERE children.parent_id = mensa_walk.id) AS children
         FROM mensa_walk JOIN mensa_ranked ON mensa_ranked.id = mensa_walk.id
       SQL

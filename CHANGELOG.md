@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- MySQL 8, MariaDB 10.2 and SQLite 3.25 or newer, next to PostgreSQL: the
+  SQL that differs between them is in an adapter per database
+  (`Mensa::Adapters::Postgresql`, `Mysql`, `Mariadb`, `Sqlite`), picked by
+  the connection of a table's model. Fuzzy search stays PostgreSQL's, elsewhere
+  search is basic. A tree's query no longer needs arrays or `LATERAL`.
+- The gem no longer depends on `pg`: add your database's gem to your app.
+- Mensa's migrations make text ids and `json` columns outside PostgreSQL, and
+  give the `user` references the type of the `users` table's id, which was
+  always `uuid`. Existing databases are left as they are.
+- `Mensa::Export#config` and `Mensa::TableView#config` are JSON attributes,
+  also where the database stores JSON as text (MariaDB).
+
 - Menus' items (columns, group by, views, save, a sheet's menu) are rounded and
   inset from the menu's edge, as the filter menu's; the views button's hover is
   rounded too.
