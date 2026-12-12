@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.0 (2026-12-12)
+
 - `definition do ... end` is deprecated: a table's definition is written in
   its class body, as the README and the generator do. The block still works,
   with a deprecation warning (`Mensa.deprecator`, registered with the app's
@@ -31,21 +33,6 @@
   always `uuid`. Existing databases are left as they are.
 - `Mensa::Export#config` and `Mensa::TableView#config` are JSON attributes,
   also where the database stores JSON as text (MariaDB).
-
-- `sheet(form, :attribute, columns: …, rows: …)`: a spreadsheet-like form
-  field. Cells are edited by their type (text, long text, number, date,
-  choice, yes/no, or an editor of your own with `registerSheetEditor`),
-  with the keyboard, copy, cut and paste from Excel, undo and redo, ranges,
-  row and column menus, dragging and sorting rows, and extra columns when
-  allowed (`extra_columns:`; with no known columns the sheet starts with
-  one of the user's).
-- An editor of your own registered with `typing: true` starts on a character
-  typed in a selected cell: its `edit(value, cell, typed)` gets the character.
-- The form submits the whole sheet as JSON, read back on the server with
-  `Mensa::Sheet.parse`; a value that doesn't fit its type is kept as typed
-  and marked. The app's `errors:` mark cells and rows; a row with an error
-  (a cell's or a `_row` one) is tinted red across, frozen columns too, until
-  its errors clear. Formulas aren't supported yet.
 - `sheet(..., submit: :changes)` submits only what changed (changed rows,
   added rows with the id of the row before them, removed ids, a new order),
   read back with `Mensa::Sheet.parse_changes`, so a large sheet's save sends
@@ -100,6 +87,23 @@
   shown, and undo works across filtering. A filter changed from the page
   while a cell is being edited saves the edit into its own row first, and a
   deleted column's filter goes with it. Filters aren't submitted.
+
+## 0.13.0 (2026-12-11)
+
+- `sheet(form, :attribute, columns: …, rows: …)`: a spreadsheet-like form
+  field. Cells are edited by their type (text, long text, number, date,
+  choice, yes/no, or an editor of your own with `registerSheetEditor`),
+  with the keyboard, copy, cut and paste from Excel, undo and redo, ranges,
+  row and column menus, dragging and sorting rows, and extra columns when
+  allowed (`extra_columns:`; with no known columns the sheet starts with
+  one of the user's).
+- An editor of your own registered with `typing: true` starts on a character
+  typed in a selected cell: its `edit(value, cell, typed)` gets the character.
+- The form submits the whole sheet as JSON, read back on the server with
+  `Mensa::Sheet.parse`; a value that doesn't fit its type is kept as typed
+  and marked. The app's `errors:` mark cells and rows; a row with an error
+  (a cell's or a `_row` one) is tinted red across, frozen columns too, until
+  its errors clear. Formulas aren't supported yet.
 - Menus' items (columns, group by, views, save, a sheet's menu) are rounded and
   inset from the menu's edge, as the filter menu's; the views button's hover is
   rounded too.
@@ -107,6 +111,9 @@
   0.5rem, items 0.5rem high padding.
 - The views button is as high as the toolbar's other buttons, padded and
   highlighted on hover as they are.
+
+## 0.11.4 (2026-12-07)
+
 - A saved view without an owner (`user_id` nil), shown to everyone, has no
   menu: nobody can rename or delete it, as the views controller only finds the
   user's own, so it's shown as the table's own views are.
