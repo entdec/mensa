@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A page past the last one (remembered from another record, say) shows the
+  last page instead of an empty table; an uncounted table past its rows goes
+  back to the first page.
+
 ## 0.14.1 (2026-12-12)
 
 - Until a table's rows arrive it shows a placeholder: its columns' names over

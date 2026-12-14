@@ -171,11 +171,23 @@ module Mensa
       return if @pagy_details && @records
 
       collection = selected_scope.is_a?(Array) ? ordered_scope : selected_scope
-      @pagy_details, @records = if counted? || !collection.is_a?(ActiveRecord::Relation)
-        pagy(:offset, collection, count: timed_count(collection), anchor_string: 'data-turbo-frame="_self"')
+      options = {anchor_string: 'data-turbo-frame="_self"'}
+
+      if counted? || !collection.is_a?(ActiveRecord::Relation)
+        options[:count] = timed_count(collection)
+        @pagy_details, @records = pagy(:offset, collection, **options)
+        # A page past the last (remembered from another table or record) shows the last
+        if options[:count] > 0 && @pagy_details.page > @pagy_details.last
+          @pagy_details, @records = pagy(:offset, collection, **options, page: @pagy_details.last)
+        end
       else
         # One row more than a page says whether there's a next one
-        pagy(:countless, collection, anchor_string: 'data-turbo-frame="_self"')
+        @pagy_details, @records = pagy(:countless, collection, **options)
+        # Past the rows, back to the first page
+        @records = @records.load if @records.respond_to?(:load)
+        if @pagy_details.page > 1 && @records.empty?
+          @pagy_details, @records = pagy(:countless, collection, **options, page: 1)
+        end
       end
     end
 
