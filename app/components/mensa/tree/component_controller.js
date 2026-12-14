@@ -2,12 +2,12 @@ import ApplicationController from "mensa/controllers/application_controller";
 
 // Folds a tree's rows (`tree` tables): a row's toggle hides the rows below it
 // that are deeper, which are its descendants as rows come depth first. Folded
-// rows are remembered per table, by their ids.
+// rows are remembered per table and params, by their ids.
 export default class TreeController extends ApplicationController {
     static targets = ["row"];
 
     get storageKey() {
-        return `mensa:folded_rows:${this.tableStorageKey}`;
+        return `mensa:folded_rows:${this.tableStateKey || this.tableStorageKey}`;
     }
 
     connect() {

@@ -329,6 +329,25 @@ class TableTest < ActiveSupport::TestCase
     assert_equal "/x", TestTable.new({}).path_with_params("/x")
   end
 
+  test "state is kept per params, layout per table" do
+    build = lambda do |params|
+      t = Mensa.for_name("customer_users", params: params)
+      t.original_view_context = ApplicationController.new.view_context
+      t
+    end
+    asml = build.call(customer_id: customers(:asml).id)
+    sap = build.call(customer_id: customers(:sap).id)
+    without = build.call({})
+
+    assert_equal asml.storage_key, sap.storage_key
+    assert_not_equal asml.state_storage_key, sap.state_storage_key
+    assert asml.state_storage_key.start_with?("#{asml.storage_key}-")
+    assert_equal without.storage_key, without.state_storage_key
+
+    with_filters = build.call(customer_id: customers(:asml).id, _filters: {role: {value: "admin"}})
+    assert_equal asml.state_storage_key, with_filters.state_storage_key
+  end
+
   test "a redefined default view without a name keeps the translated name" do
     view = UnnamedDefaultViewTable.new({}).default_system_view
 

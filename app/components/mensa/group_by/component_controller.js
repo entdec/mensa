@@ -134,12 +134,17 @@ export default class GroupByController extends ApplicationController {
         }
     }
 
+    // Grouping is kept per table and params
+    get stateStorageName() {
+        return this.tableStateKey || this.tableStorageKey || this.storageKeyValue;
+    }
+
     get groupByStorageKey() {
-        return `mensa:group_by:${this.tableStorageKey || this.storageKeyValue}`;
+        return `mensa:group_by:${this.stateStorageName}`;
     }
 
     get aggregatesStorageKey() {
-        return `mensa:aggregates:${this.tableStorageKey || this.storageKeyValue}`;
+        return `mensa:aggregates:${this.stateStorageName}`;
     }
 
     _readJson(key) {

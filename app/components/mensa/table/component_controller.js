@@ -31,6 +31,7 @@ export default class TableComponentController extends ApplicationController {
         viewsUrl: String,
         exportsUrl: String,
         storageKey: String,
+        stateKey: String,
         name: String,
     };
 
@@ -85,7 +86,12 @@ export default class TableComponentController extends ApplicationController {
     }
 
     get rowCountStorageKey() {
-        return `mensa:rows:${this.storageKeyValue || this.nameValue}`;
+        return `mensa:rows:${this.stateStorageName}`;
+    }
+
+    // Kept per table and params, see Mensa::Base#state_storage_key
+    get stateStorageName() {
+        return this.stateKeyValue || this.storageKeyValue || this.nameValue;
     }
 
     // Storage may be off limits (private browsing, a sandboxed frame)
@@ -584,21 +590,7 @@ export default class TableComponentController extends ApplicationController {
     // --- View filter visibility persistence ---
 
     _viewFiltersStorageKey() {
-        return `mensa:view-filters-visible:${this._storageName()}`;
-    }
-
-    _storageName() {
-        if (this.hasMensaFilterPillListOutlet) {
-            return this.mensaFilterPillListOutlet.storageName;
-        }
-        const el = this.element.querySelector(
-            "[data-mensa-filter-pill-list-table-name-value]",
-        );
-        return (
-            el?.dataset?.mensaFilterPillListStorageKeyValue ||
-            el?.dataset?.mensaFilterPillListTableNameValue ||
-            ""
-        );
+        return `mensa:view-filters-visible:${this.stateStorageName}`;
     }
 
     _loadViewFiltersVisible() {

@@ -1,14 +1,14 @@
 import ApplicationController from "mensa/controllers/application_controller";
 
 // Collapses and expands groups in a grouped table. Collapsed groups are
-// remembered per table and group column.
+// remembered per table, params and group column.
 export default class GroupsController extends ApplicationController {
     static targets = ["header", "row"];
     static values = { column: String };
 
     // The frame is rendered by Mensa's own controller, so the page's key is read from the table element.
     get storageKeyValue() {
-        return `mensa:collapsed_groups:${this.tableStorageKey}:${this.columnValue}`;
+        return `mensa:collapsed_groups:${this.tableStateKey || this.tableStorageKey}:${this.columnValue}`;
     }
 
     connect() {

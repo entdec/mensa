@@ -18,6 +18,11 @@
 - A page starts a table with filters people may remove with `filters:`
   (`table :orders, filters: {anonymized: {value: true}}`): they're the
   default view's filters, behind the eye button, and reset returns to them.
+- The state the browser remembers for a table (page, filters, search, sort,
+  view, grouping, folds) is kept per table and params, so one record's state
+  isn't replayed on another's; column order and hidden columns stay per table.
+  State saved before the upgrade for a table with params isn't carried over,
+  once.
 
 ## 0.14.1 (2026-12-12)
 

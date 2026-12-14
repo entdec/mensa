@@ -6,10 +6,16 @@ export default class ApplicationController extends Controller {
     this.element[this.identifier] = this
   }
 
-  // Turbo streams re-render parts of the table via Mensa's own controllers, so the key
-  // rendered on the page's table element is the only stable one.
+  // Turbo streams re-render parts of the table via Mensa's own controllers, so the keys
+  // rendered on the page's table element are the only stable ones.
+  // The layout key (column order, hidden columns) is per table.
   get tableStorageKey() {
     return this.element.closest('.mensa-table')?.dataset.mensaTableStorageKeyValue
+  }
+
+  // The state key (page, filters, order, view, grouping, folds, ...) is per table and params.
+  get tableStateKey() {
+    return this.element.closest('.mensa-table')?.dataset.mensaTableStateKeyValue
   }
 
   // Appends a member id to a collection URL while keeping its query string

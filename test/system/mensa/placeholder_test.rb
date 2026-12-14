@@ -6,7 +6,7 @@ class PlaceholderTest < ApplicationSystemTestCase
     clear_local_storage
   end
 
-  def storage_key = "mensa:rows:" + find(".mensa-table")["data-mensa-table-storage-key-value"]
+  def storage_key = "mensa:rows:" + find(".mensa-table")["data-mensa-table-state-key-value"]
 
   # The count is stored when the frame has loaded, a moment after its rows show
   def assert_remembered(count, key = storage_key)

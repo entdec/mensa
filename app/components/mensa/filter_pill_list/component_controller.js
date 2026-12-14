@@ -796,31 +796,37 @@ export default class FilterPillListComponentController extends ApplicationContro
         }
     }
 
-    // Tables built with different params keep separate browser state.
+    // Column order and hidden columns are kept per table.
     get storageName() {
         return this.tableStorageKey || this.storageKeyValue || this.tableNameValue;
     }
 
+    // The rest of the state is kept per table and params, so one record's
+    // state isn't replayed on another's.
+    get stateStorageName() {
+        return this.tableStateKey || this.storageName;
+    }
+
     get filtersStorageKey() {
-        return `mensa:filters:${this.storageName}`;
+        return `mensa:filters:${this.stateStorageName}`;
     }
     get searchStorageKey() {
-        return `mensa:search:${this.storageName}`;
+        return `mensa:search:${this.stateStorageName}`;
     }
     get viewStorageKey() {
-        return `mensa:view:${this.storageName}`;
+        return `mensa:view:${this.stateStorageName}`;
     }
     get pageStorageKey() {
-        return `mensa:page:${this.storageName}`;
+        return `mensa:page:${this.stateStorageName}`;
     }
     get orderStorageKey() {
-        return `mensa:order:${this.storageName}`;
+        return `mensa:order:${this.stateStorageName}`;
     }
     get groupByStorageKey() {
-        return `mensa:group_by:${this.storageName}`;
+        return `mensa:group_by:${this.stateStorageName}`;
     }
     get aggregatesStorageKey() {
-        return `mensa:aggregates:${this.storageName}`;
+        return `mensa:aggregates:${this.stateStorageName}`;
     }
 
     get ourUrl() {

@@ -267,8 +267,9 @@ module Mensa
       Mensa::TableParams.append_to(path, endpoint_params)
     end
 
-    # Key under which the browser persists this table's state (filters, order,
-    # column order, ...), per controller, action and table.
+    # Key under which the browser persists this table's layout (column order
+    # and hidden columns), per controller, action and table: shared by the
+    # table on every record.
     def storage_key
       context = original_view_context if @original_view_context || component
       if context.respond_to?(:controller_name) && context.respond_to?(:action_name)
@@ -276,6 +277,15 @@ module Mensa
       else
         name.to_s
       end
+    end
+
+    # Key under which the browser persists the rest of its state (page,
+    # filters, search, order, view, grouping, folds, ...): per table and
+    # params, so one record's state isn't replayed on another's. The page's
+    # starting filters aren't in params, so they don't change it.
+    def state_storage_key
+      digest = Mensa::TableParams.digest(params)
+      digest ? "#{storage_key}-#{digest}" : storage_key
     end
 
     def all_views

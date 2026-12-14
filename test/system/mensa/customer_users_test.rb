@@ -79,6 +79,49 @@ class CustomerUsersTest < ApplicationSystemTestCase
     assert_no_selector "tbody", text: users(:sap_user).last_name
   end
 
+  test "a sort on one customer's users isn't carried to another's" do
+    other = customers(:sap)
+    visit customer_users_url(customer_id: @customer.id)
+    clear_local_storage
+    visit customer_users_url(customer_id: @customer.id)
+    assert_selector "tbody tr", wait: 10
+    state_key = find(".mensa-table")["data-mensa-table-state-key-value"]
+
+    find("thead a", text: "First name").click
+    # Sorted ascending, the header's link sorts descending next
+    assert_selector "thead a[href*='order%5Bfirst_name%5D=desc']", text: "First name", wait: 5
+
+    visit customer_users_url(customer_id: other.id)
+    assert_selector "tbody tr", count: other.users.count, wait: 10
+
+    # Unsorted, the header's link sorts ascending
+    assert_selector "thead a[href*='order%5Bfirst_name%5D=asc']", text: "First name"
+    # Without state to replay, the frame loads from its src
+    frame_src = CGI.unescape(find("turbo-frame[src]")["src"])
+    assert_not_includes frame_src, "order["
+    order_keys = page.evaluate_script("Object.keys(localStorage)").grep(/\Amensa:order:/)
+    assert state_key.present?
+    assert_equal ["mensa:order:#{state_key}"], order_keys
+  end
+
+  test "hidden columns are shared across customers" do
+    other = customers(:sap)
+    visit customer_users_url(customer_id: @customer.id)
+    clear_local_storage
+    visit customer_users_url(customer_id: @customer.id)
+    assert_selector "tbody tr", wait: 10
+
+    find("[data-controller='mensa-column-customizer'] button.mensa-table__control_bar__button").click
+    assert_selector ".mensa-table__column_customizer__popover:not(.hidden)", wait: 3
+    within("[data-column-name='role']") { find(".mensa-table__column_customizer__visibility").click }
+    assert_no_selector "thead th", text: "Role", wait: 3
+    find("body").click
+
+    visit customer_users_url(customer_id: other.id)
+    assert_selector "tbody tr", count: other.users.count, wait: 10
+    assert_no_selector "thead th", text: "Role"
+  end
+
   test "exports all rows of a table that needs params" do
     export = create_export(scope: "all")
 

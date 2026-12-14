@@ -1049,8 +1049,10 @@ depend on a record:
 They are available as `params` inside the table (e.g. `params[:query_id]`) and
 are sent along whenever Mensa rebuilds the table: paging, filters, views, batch
 actions and exports (including recurring exports, which store them on the
-`Mensa::Export`). Exports and the state the browser remembers (filters, order,
-columns) are kept per table *and* params.
+`Mensa::Export`). Exports are kept per table *and* params, and so is the state
+the browser remembers (page, filters, search, sort, view, grouping, folds), so
+one record's state isn't replayed on another's. Column order and hidden columns
+are kept per table: the same on every record.
 
 #### Declared params
 

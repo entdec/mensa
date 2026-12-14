@@ -340,7 +340,7 @@ export default class ColumnCustomizerController extends ApplicationController {
         if (view) url.searchParams.set("table_view_id", view);
     }
 
-    // Tables built with different params keep separate browser state.
+    // Column order and hidden columns are kept per table, whatever its params.
     get storageName() {
         return this.tableStorageKey || this.storageKeyValue || this.tableNameValue;
     }
