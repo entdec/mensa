@@ -1049,10 +1049,15 @@ depend on a record:
 They are available as `params` inside the table (e.g. `params[:query_id]`) and
 are sent along whenever Mensa rebuilds the table: paging, filters, views, batch
 actions and exports (including recurring exports, which store them on the
-`Mensa::Export`). Exports are kept per table *and* params, and so is the state
-the browser remembers (page, filters, search, sort, view, grouping, folds), so
-one record's state isn't replayed on another's. Column order and hidden columns
-are kept per table: the same on every record.
+`Mensa::Export`). Exports are kept per table, params *and* starting filters
+(see below), and so is the state the browser remembers (page, filters, search,
+sort, view, grouping, aggregates, folded rows and collapsed groups, whether the
+view's filters show behind the eye, the placeholder's row count), so one
+record's state isn't replayed on another's, also when a page passes the record
+as a starting filter. Column order and hidden columns are kept per table: the
+same on every record, so resetting a table on one record clears its column
+order and hidden columns on all of them. State saved before this, and that of
+records not visited again, stays in the browser's localStorage.
 
 #### Declared params
 
@@ -1170,6 +1175,8 @@ column the `value` and, optionally, the `operator`:
 - A filter on a column that isn't there or can't be filtered is ignored.
 - They travel to Mensa's endpoints inside the table's params, under
   `_filters`, which isn't in `params` inside the table.
+- Like params, they're part of the key the browser keeps the table's state
+  under, so pages starting it with other filters don't share their state.
 
 ### Batch actions
 

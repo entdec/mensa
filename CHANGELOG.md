@@ -19,10 +19,14 @@
   (`table :orders, filters: {anonymized: {value: true}}`): they're the
   default view's filters, behind the eye button, and reset returns to them.
 - The state the browser remembers for a table (page, filters, search, sort,
-  view, grouping, folds) is kept per table and params, so one record's state
-  isn't replayed on another's; column order and hidden columns stay per table.
-  State saved before the upgrade for a table with params isn't carried over,
-  once.
+  view, grouping, aggregates, folded rows and collapsed groups, whether the
+  view's filters show behind the eye, the placeholder's row count) is kept per
+  table, params and starting filters, so one record's state isn't replayed on
+  another's; column order and hidden columns stay per table, so a reset on one
+  record clears them on all. Exports are kept per params and starting filters
+  too. State saved before the upgrade for a table with params or starting
+  filters isn't carried over, once, and stays in localStorage, as does that of
+  records not visited again.
 
 ## 0.14.1 (2026-12-12)
 

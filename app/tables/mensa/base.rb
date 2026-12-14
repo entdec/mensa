@@ -281,10 +281,11 @@ module Mensa
 
     # Key under which the browser persists the rest of its state (page,
     # filters, search, order, view, grouping, folds, ...): per table and
-    # params, so one record's state isn't replayed on another's. The page's
-    # starting filters aren't in params, so they don't change it.
+    # params and starting filters (its endpoint_params), so one record's state
+    # isn't replayed on another's, also when the page passes the record as a
+    # starting filter. Without either it's storage_key.
     def state_storage_key
-      digest = Mensa::TableParams.digest(params)
+      digest = Mensa::TableParams.digest(endpoint_params)
       digest ? "#{storage_key}-#{digest}" : storage_key
     end
 

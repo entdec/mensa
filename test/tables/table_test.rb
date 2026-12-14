@@ -344,8 +344,15 @@ class TableTest < ActiveSupport::TestCase
     assert asml.state_storage_key.start_with?("#{asml.storage_key}-")
     assert_equal without.storage_key, without.state_storage_key
 
+    # Starting filters count too: pages starting it on another record's filters
+    # don't share their state
     with_filters = build.call(customer_id: customers(:asml).id, _filters: {role: {value: "admin"}})
-    assert_equal asml.state_storage_key, with_filters.state_storage_key
+    other_filters = build.call(customer_id: customers(:asml).id, _filters: {role: {value: "user"}})
+    only_filters = build.call(_filters: {role: {value: "admin"}})
+    assert_not_equal asml.state_storage_key, with_filters.state_storage_key
+    assert_not_equal with_filters.state_storage_key, other_filters.state_storage_key
+    assert_not_equal without.state_storage_key, only_filters.state_storage_key
+    assert only_filters.state_storage_key.start_with?("#{only_filters.storage_key}-")
   end
 
   test "a redefined default view without a name keeps the translated name" do
