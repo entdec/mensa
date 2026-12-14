@@ -10,8 +10,12 @@
   for people) instead of reading them in `scope`; `params_required true`
   leaves it without rows when none is present. They narrow everything built
   on the table's scope, also the endpoints of row actions, commands, rows and
-  batch actions, so these can't reach records outside the context. Undeclared
-  params work as before. The README's "Table params" says how to convert.
+  batch actions, so these can't reach records outside the context they're
+  given. A param narrows, it doesn't authorize: params come from the browser,
+  so access control stays in `scope` (e.g. `policy_scope`), and
+  `params_required` only keeps a table without its param from showing all
+  rows. Undeclared params work as before. The README's "Table params" says how
+  to convert.
 - A declared param present shows as a locked pill behind the eye button, with
   the view's filters: no remove button, never sent as a filter, kept when the
   filters are cleared. The icon is `param_pill_locked` in `config.icons`.

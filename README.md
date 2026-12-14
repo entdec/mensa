@@ -1090,7 +1090,12 @@ end
   `def scope`), so everything built on it is narrowed: filters, search, counts,
   trees, previous/next, exports, the verifier, and the endpoints of row actions,
   commands, rows and batch actions, which can't reach records outside the
-  context.
+  context they're given.
+- A param narrows, it doesn't authorize: params come from the browser, which
+  can send any value (another customer's id). What a user may see belongs in
+  `scope` (e.g. `policy_scope(User)`), which every param narrows further;
+  `params_required` only keeps a table without its param from showing all of
+  its rows.
 - Each declared param present shows as a locked pill (a lock, the attribute's
   name and the label) behind the eye button, with the filters of the view. It
   can't be edited or removed, isn't sent as a filter, and stays when the
