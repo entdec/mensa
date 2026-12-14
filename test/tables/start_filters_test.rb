@@ -66,6 +66,14 @@ class StartFiltersTest < ViewComponent::TestCase
     assert_not t.filters_customized?
   end
 
+  test "a starting filter with values that aren't strings is a view filter" do
+    component = Mensa::Table::Component.new(:users, filters: {role: {operator: :is, value: :admin}}, original_view_context: vc_test_controller.view_context)
+    render_inline(component)
+
+    assert_selector ".mensa-filter-pill[data-view-filter='true'][data-mensa-filter-pill-column-name-value='role']"
+    assert_not component.table.filters_customized?
+  end
+
   test "a starting filter on an unknown or unfilterable column is ignored" do
     t = table(params: {_filters: {nope: {value: 1}}})
 
@@ -84,5 +92,17 @@ class StartFiltersRequestTest < ActionDispatch::IntegrationTest
     assert_not t.params.key?(:_filters)
     assert_not t.filters_customized?
     assert_equal ["admin"], t.rows.map { it.record.role }.uniq
+  end
+end
+
+class StartFiltersRoundTripTest < ActionDispatch::IntegrationTest
+  test "a starting filter with values that aren't strings is a view filter after the endpoints' round trip" do
+    get Mensa::TableParams.append_to(mensa.table_path(:users), _filters: {role: {operator: :is, value: :admin}})
+
+    assert_response :success
+    t = controller.instance_variable_get(:@table)
+    assert_equal({role: {operator: "is", value: "admin"}}, t.start_filters)
+    assert_not t.filters_customized?
+    assert Mensa::FilterPill::Component.new(filter: t.active_filters.sole).view_filter?
   end
 end

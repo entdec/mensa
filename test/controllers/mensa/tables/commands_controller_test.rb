@@ -1,5 +1,20 @@
 require "test_helper"
 
+# The accounts of one kind, with a command
+class KindAccountsTable < Mensa::Base
+  model Account
+
+  param :kind
+  params_required true
+
+  column :name
+
+  command :indent do
+    key "Tab"
+    process { |account| account.indent! }
+  end
+end
+
 module Mensa
   module Tables
     class CommandsControllerTest < ActionDispatch::IntegrationTest
@@ -29,6 +44,20 @@ module Mensa
 
         assert_response :not_found
         assert Account.exists?(accounts(:bank).id)
+      end
+
+      test "a command on a record outside the table's context isn't found" do
+        path = ->(kind) { Mensa::TableParams.append_to(mensa.table_command_path("kind_accounts", "indent", accounts(:bank)), kind: kind) }
+
+        post path.call("liabilities"), as: :json
+
+        assert_response :not_found
+        assert_equal accounts(:assets), accounts(:bank).reload.parent
+
+        post path.call("assets"), as: :json
+
+        assert_response :success
+        assert_equal accounts(:cash), accounts(:bank).reload.parent
       end
 
       test "create is not found for an unknown command" do
