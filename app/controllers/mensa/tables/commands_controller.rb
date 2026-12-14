@@ -11,7 +11,7 @@ module Mensa
       def create
         @table = table_from_request(params[:table_id])
         command = @table.commands.find { |c| c.name.to_s == params[:name].to_s }
-        record = @table.scope.find_by(@table.model.primary_key => params[:record_id])
+        record = @table.context_scope.find_by(@table.model.primary_key => params[:record_id])
         return head :not_found unless command && record && command.show?(record)
 
         selected = command.perform(record, helpers)

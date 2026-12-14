@@ -777,7 +777,7 @@ module Mensa
         config[:order] = @table.columns.select { |column| column.sortable? && !column.internal? }.to_h { |column| [column.name, :asc] }
 
         groupable = @table.columns.find(&:groupable?)
-        if groupable && @table.scope.is_a?(ActiveRecord::Relation)
+        if groupable && @table.context_scope.is_a?(ActiveRecord::Relation)
           config[:group_by] = groupable.name
           config[:aggregates] = @table.columns.select(&:aggregatable?).reject(&:internal?).to_h { |column| [column.name, column.aggregates.first] }
         end
@@ -870,7 +870,7 @@ module Mensa
 
     def verify_grouping
       groupable = @table.columns.select(&:groupable?)
-      relation = @table.scope.is_a?(ActiveRecord::Relation)
+      relation = @table.context_scope.is_a?(ActiveRecord::Relation)
 
       if @table.config[:group_by].present? || @table.config[:aggregates].present?
         check(:grouping, nil, "configured group_by/aggregates") do
@@ -989,7 +989,7 @@ module Mensa
         config[:order] = {sortable.name => :desc} if sortable
         config[:column_order] = columns.map(&:name).reverse
         config[:hidden_columns] = hidden_by_default + ((columns.size > 1) ? [columns.last.name] : [])
-        if groupable && @table.scope.is_a?(ActiveRecord::Relation)
+        if groupable && @table.context_scope.is_a?(ActiveRecord::Relation)
           config[:group_by] = groupable.name
           aggregatable = @table.columns.reject(&:internal?).find(&:aggregatable?)
           config[:aggregates] = {aggregatable.name => aggregatable.aggregates.first} if aggregatable

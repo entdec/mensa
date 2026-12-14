@@ -18,11 +18,11 @@ module Mensa
         assert_match "admin", response.body
       end
 
-      test "show fails for a table that needs params when they are missing" do
-        assert_raises(KeyError) do
-          get mensa.table_filter_path("customer_users", "role", target: "popover"),
-            headers: {"Accept" => "text/vnd.turbo-stream.html"}
-        end
+      test "show builds a table whose required params are missing" do
+        get mensa.table_filter_path("customer_users", "role", target: "popover"),
+          headers: {"Accept" => "text/vnd.turbo-stream.html"}
+
+        assert_response :success
       end
     end
   end

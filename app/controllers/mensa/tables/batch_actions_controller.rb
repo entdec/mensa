@@ -65,7 +65,7 @@ module Mensa
       def selected_records
         model = @table.model
         key = model.primary_key
-        source = params[:select_all].present? ? @table.filtered_scope : @table.scope.where(key => Array(params[:record_ids]))
+        source = params[:select_all].present? ? @table.filtered_scope : @table.context_scope.where(key => Array(params[:record_ids]))
 
         model.where(key => source.unscope(:order, :limit, :offset).reselect(model.arel_table[key]))
       end

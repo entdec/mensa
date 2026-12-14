@@ -5,6 +5,13 @@
 - A page past the last one (remembered from another record, say) shows the
   last page instead of an empty table; an uncounted table past its rows goes
   back to the first page.
+- A table declares the params that are the context it's shown in with
+  `param :customer_id` (a block narrows the relation, `label:` gives the value
+  for people) instead of reading them in `scope`; `params_required true`
+  leaves it without rows when none is present. They narrow everything built
+  on the table's scope, also the endpoints of row actions, commands, rows and
+  batch actions, so these can't reach records outside the context. Undeclared
+  params work as before. The README's "Table params" says how to convert.
 
 ## 0.14.1 (2026-12-12)
 

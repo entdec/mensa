@@ -1052,6 +1052,98 @@ actions and exports (including recurring exports, which store them on the
 `Mensa::Export`). Exports and the state the browser remembers (filters, order,
 columns) are kept per table *and* params.
 
+#### Declared params
+
+A param that is the context the table is shown in (the customer whose users it
+lists) is best declared with `param`, rather than read in `scope`:
+
+```ruby
+class CustomerUsersTable < Mensa::Base
+  model User
+
+  param :customer_id, label: ->(id) { Customer.find(id).name }
+  param :roles do |roles, params|
+    where(role: roles)
+  end
+  params_required true
+
+  scope { User.all }
+end
+```
+
+- A declared param narrows the table only when it's present. Without a block
+  that's `where(name => value)`; a block runs on the relation, like a filter's
+  `scope`, with the value and all of the table's params.
+- `label:` turns the value into what people read (the customer's name rather
+  than its id); it runs in the table, with the value. Without it the value is
+  shown as it is, an array's values separated by commas.
+- `params_required true`: when none of the declared params is present, the
+  table has no rows. Without it the table shows all of its scope.
+- The params are applied to the table's `scope` (also one a table defines with
+  `def scope`), so everything built on it is narrowed: filters, search, counts,
+  trees, previous/next, exports, the verifier, and the endpoints of row actions,
+  commands, rows and batch actions, which can't reach records outside the
+  context.
+- Undeclared params keep working as before: they're in `params`, and `scope`
+  can read them.
+
+#### Converting params read in `scope`
+
+Look at each `params[...]` line in a table's `scope`:
+
+- One that's the page's context, which the user shouldn't change, becomes a
+  `param`.
+- One the user should be able to change or remove becomes a filter on a column.
+
+Say an orders table narrows by a customer or vendor page, by orders from other
+pages and by the current location:
+
+```ruby
+scope do
+  @scope = policy_scope(Order).left_joins(:customer)
+  @scope = @scope.where(customer_id: params[:customer_id]) if params[:customer_id].present?
+  @scope = @scope.where(vendor_id: params[:vendor_id]) if params[:vendor_id].present?
+  @scope = @scope.where(id: params[:order_ids]) if params[:order_ids].present?
+  @scope = @scope.where("EXISTS (SELECT 1 FROM order_locations WHERE order_locations.order_id = orders.id AND order_locations.location_id = ?)", Current.location.id)
+  @scope
+end
+```
+
+The page context becomes params, the location a filter that every view
+includes, which people see as a pill and can change or remove; `scope` keeps
+only the joins:
+
+```ruby
+param :customer_id, label: ->(id) { Customer.find(id).name }
+param :vendor_id, label: ->(id) { Vendor.find(id).name }
+param :order_ids
+
+internal :location do
+  filter do
+    operators [:is_current, :is]
+    scope ->(value, operator) {
+      id = (operator == :is_current) ? Current.location.id : value
+      where("EXISTS (SELECT 1 FROM order_locations WHERE order_locations.order_id = orders.id AND order_locations.location_id = ?)", id)
+    }
+  end
+end
+
+partial :here do
+  filter :location do
+    operator :is_current
+  end
+end
+
+view :default do
+  include :here
+end
+
+scope { policy_scope(Order).left_joins(:customer) }
+```
+
+Custom views saved before the change don't have the new filter, so they'd show
+every location; add it to them, e.g. in a data migration.
+
 ### Batch actions
 
 A table with batch actions gets a checkbox per row and a bar with one button

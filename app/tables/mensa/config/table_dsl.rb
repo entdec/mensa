@@ -54,6 +54,22 @@ module Mensa::Config
       end
     }
     option :scope, default: -> { model.all }
+    # Whether it has no rows when none of its declared params is present
+    option :params_required, default: false
+
+    # A param that's the context the table is shown in, see Mensa::Param:
+    #
+    #   param :customer_id, label: ->(id) { Customer.find(id).name }
+    #   param :roles do |roles, params|
+    #     where(role: roles)
+    #   end
+    #
+    # Under context_params, as params has the values the table is given
+    def param(name, label: nil, &block)
+      config[:context_params] ||= {}
+      config[:context_params][name.to_sym] = {label:, block:}
+    end
+
     option :column, dsl_hash: Mensa::Config::ColumnDsl
     alias_method :column_with_its_own_format, :column
 

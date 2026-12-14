@@ -1,10 +1,13 @@
 # frozen_string_literal: true
 
-# A table that can only be built with params[:customer_id]: it looks up the
-# customer when initialized and raises without it. Used to check that the
-# params reach every place the table is rebuilt (filters, exports, views).
+# A table shown in the context of a customer, params[:customer_id]: without
+# it the table has no rows. Used to check that the params reach every place
+# the table is rebuilt (filters, exports, views, row actions).
 class CustomerUsersTable < Mensa::Base
   model User
+
+  param :customer_id, label: ->(id) { Customer.find(id).name }
+  params_required true
 
   column(:first_name)
   column(:last_name)
@@ -36,16 +39,5 @@ class CustomerUsersTable < Mensa::Base
     process { |users| users.each(&:destroy!) }
   end
 
-  scope do
-    customer.users
-  end
-
-  def initialize(config = {})
-    super
-    customer
-  end
-
-  def customer
-    @customer ||= Customer.find(params.fetch(:customer_id))
-  end
+  scope { User.all }
 end

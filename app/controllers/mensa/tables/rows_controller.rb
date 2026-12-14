@@ -11,7 +11,7 @@ module Mensa
       def update
         @table = table_from_request(params[:table_id])
         column = @table.columns.find { |c| c.name.to_s == params[:column].to_s }
-        record = @table.scope.find_by(@table.model.primary_key => params[:id])
+        record = @table.context_scope.find_by(@table.model.primary_key => params[:id])
         return head :not_found unless column && record && column.editable_for?(record)
 
         result = @table.update_cell(record, column, params[:value], helpers)

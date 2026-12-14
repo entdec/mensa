@@ -3,8 +3,8 @@ Mensa.setup do |config|
   config.row_actions_position = :front
   config.search = :fuzzy
 
-  # CustomerUsersTable needs params[:customer_id], give it one for
-  # `rails app:mensa:verify_all`. Not in tests, they check it fails without.
+  # CustomerUsersTable has no rows without params[:customer_id], give it one
+  # for `rails app:mensa:verify_all`. Not in tests, they pass their own.
   unless Rails.env.test?
     config.verifier_context = ->(table_class) {
       {params: {customer_id: Customer.first&.id}} if table_class == CustomerUsersTable

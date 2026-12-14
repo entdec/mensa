@@ -27,11 +27,11 @@ module Mensa
         end
 
         # The DSL in the class body: unknown class-level calls go to it
-        define_singleton_method(:method_missing) do |method_name, *args, &block|
+        define_singleton_method(:method_missing) do |method_name, *args, **kwargs, &block|
           if dsl_definition.respond_to?(method_name)
-            dsl_definition.public_send(method_name, *args, &block)
+            dsl_definition.public_send(method_name, *args, **kwargs, &block)
           else
-            super(method_name, *args, &block)
+            super(method_name, *args, **kwargs, &block)
           end
         end
 

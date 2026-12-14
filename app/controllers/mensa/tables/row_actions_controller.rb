@@ -13,7 +13,7 @@ module Mensa
         return head :not_found unless action
 
         # Only records the table shows, and only when it shows the action
-        record = table.scope.find_by(table.model.primary_key => params[:record_id])
+        record = table.context_scope.find_by(table.model.primary_key => params[:record_id])
         return head :not_found unless record && action.show.call(record)
 
         action.process.call(record)

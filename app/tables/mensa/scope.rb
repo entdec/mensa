@@ -15,7 +15,7 @@ module Mensa
     def filtered_scope
       return @filtered_scope if @filtered_scope
 
-      @filtered_scope = scope
+      @filtered_scope = context_scope
       @filtered_scope = search(@filtered_scope, current_query) if current_query.present?
 
       # Use inject
@@ -107,7 +107,7 @@ module Mensa
       id = ids && ids[step]
       return if id.nil?
 
-      scope.reorder(nil).find_by(model.primary_key => id)
+      context_scope.reorder(nil).find_by(model.primary_key => id)
     end
 
     # The ids before and after the record's, by step, or nil when the table

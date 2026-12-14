@@ -45,6 +45,26 @@ module Mensa
       end
     end
 
+    # Its declared params (`param`) that are present, in the order declared
+    def context_params
+      @context_params ||= (config[:context_params] || {}).filter_map do |param_name, param_config|
+        next unless params[param_name].present?
+
+        Mensa::Param.new(name: param_name, value: params[param_name], config: param_config, table: self)
+      end
+    end
+
+    # The scope narrowed by its context params, what everything the table
+    # shows or reaches is built on; none with `params_required` and none of
+    # its declared params present. Calls scope, which a table can override.
+    def context_scope
+      @context_scope ||= if config[:params_required] && context_params.empty?
+        scope.none
+      else
+        context_params.inject(scope) { |relation, param| param.apply(relation) }
+      end
+    end
+
     # The table's name for people, in a sentence: its model's, in the plural
     # ("automations" for agito_automations), else its own name humanized
     def human_name
@@ -404,7 +424,7 @@ module Mensa
     end
 
     def joined_association_names
-      relation = scope
+      relation = context_scope
       return [] unless relation.respond_to?(:joins_values) && relation.respond_to?(:left_outer_joins_values)
 
       (relation.joins_values + relation.left_outer_joins_values).flat_map do |join_value|

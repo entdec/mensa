@@ -241,6 +241,25 @@ class VerifierEmptyColumnTable < Mensa::Base
   scope -> { User.select("users.*, 1 AS users_count") }
 end
 
+# Can only be built with params[:customer_id]: it looks up the customer when
+# initialized and raises without it
+class VerifierNeedsParamsTable < Mensa::Base
+  model User
+
+  column(:first_name)
+
+  scope { customer.users }
+
+  def initialize(config = {})
+    super
+    customer
+  end
+
+  def customer
+    @customer ||= Customer.find(params.fetch(:customer_id))
+  end
+end
+
 class VerifierTest < ActiveSupport::TestCase
   def verify(table, **options, &)
     Mensa::Verifier.new(table, **options, &).call
@@ -373,11 +392,11 @@ class VerifierTest < ActiveSupport::TestCase
   end
 
   test "tables that need params fail to build without them, and pass with them" do
-    result = verify(CustomerUsersTable)
+    result = verify(VerifierNeedsParamsTable)
     assert find_check(result, :loads, nil, "build table").failed?
     assert_equal ["remaining checks"], result.skips.map(&:name)
 
-    assert verify(CustomerUsersTable, params: {customer_id: customers(:asml).id}).success?
+    assert verify(VerifierNeedsParamsTable, params: {customer_id: customers(:asml).id}).success?
   end
 
   test "context is set on Current while verifying and the setup block is called" do
@@ -412,7 +431,7 @@ class VerifierTest < ActiveSupport::TestCase
     assert_match(/^UsersTable \(params: /, io.string)
     assert_match(%r{2/2 tables passed}, io.string)
 
-    assert_not Mensa::Verifier.run(["customer_users"], env: {}, io: StringIO.new)
+    assert_not Mensa::Verifier.run(["verifier_needs_params"], env: {}, io: StringIO.new)
   end
 
   test "the report lists failures and warnings, verbose lists every check" do

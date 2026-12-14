@@ -2,7 +2,7 @@ require "application_system_test_case"
 require "csv"
 require "net/http"
 
-# CustomerUsersTable can only be built with params[:customer_id], so these
+# CustomerUsersTable has no rows without params[:customer_id], so these
 # tests fail if the params don't reach the filter and export endpoints.
 class CustomerUsersTest < ApplicationSystemTestCase
   include ActiveJob::TestHelper

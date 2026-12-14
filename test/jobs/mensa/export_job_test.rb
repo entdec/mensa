@@ -244,11 +244,13 @@ module Mensa
       end
     end
 
-    test "fails the export when the table's params are missing" do
+    test "exports no rows when a table's required params are missing" do
       export = Mensa::Export.create!(table_name: "customer_users", user: @user, format: "plain_csv", scope: "all")
 
-      assert_raises(KeyError) { Mensa::ExportJob.perform_now(export) }
-      assert export.reload.failed?
+      Mensa::ExportJob.perform_now(export)
+
+      assert export.reload.completed?
+      assert_equal 1, CSV.parse(export.asset.download).length
     end
 
     test "fails the export when there is no table by its name" do

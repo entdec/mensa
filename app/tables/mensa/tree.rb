@@ -20,7 +20,7 @@ module Mensa
     MAX_DEPTH = 100
 
     def tree?
-      config[:tree].present? && scope.is_a?(ActiveRecord::Relation)
+      config[:tree].present? && context_scope.is_a?(ActiveRecord::Relation)
     end
 
     def tree_parent_column
@@ -49,7 +49,7 @@ module Mensa
       table = model.arel_table
       tree = Arel::Nodes::TableAlias.new(Arel::Nodes::Grouping.new(Arel.sql(tree_sql)), TREE_ALIAS)
       join = Arel::Nodes::InnerJoin.new(tree, Arel::Nodes::On.new(tree[:id].eq(table[model.primary_key])))
-      scope.joins(join).reorder(Arel.sql("#{TREE_ALIAS}.path"))
+      context_scope.joins(join).reorder(Arel.sql("#{TREE_ALIAS}.path"))
     end
 
     def tree_selects
@@ -104,7 +104,7 @@ module Mensa
       parent = "#{model_table}.#{connection.quote_column_name(tree_parent_column)}"
       position = tree_position_column ? "#{model_table}.#{connection.quote_column_name(tree_position_column)}" : adapter.null_integer
 
-      base = scope.unscope(:select, :order, :limit, :offset)
+      base = context_scope.unscope(:select, :order, :limit, :offset)
         .select(Arel.sql("DISTINCT #{primary_key} AS id, #{parent} AS parent_id, #{position} AS position"))
       matched = filtered_scope.unscope(:select, :order, :limit, :offset).select(Arel.sql(primary_key))
       filtering = current_query.present? || active_filters.any?

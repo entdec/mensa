@@ -24,6 +24,15 @@ module Mensa
         assert_equal "guest", other_user.reload.role
       end
 
+      test "a row action on a record outside the table's context isn't found" do
+        other_user = users(:sap_user)
+
+        post row_action_path(customers(:asml), other_user)
+
+        assert_response :not_found
+        assert_equal "guest", other_user.reload.role
+      end
+
       test "create doesn't run an action that isn't shown for the record" do
         @user.update!(role: "admin")
 
