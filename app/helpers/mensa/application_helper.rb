@@ -1,7 +1,7 @@
 module Mensa
   module ApplicationHelper
-    def table(name, params: {}, **options)
-      component = ::Mensa::Table::Component.new(name, params: params, **options)
+    def table(name, params: {}, filters: nil, **options)
+      component = ::Mensa::Table::Component.new(name, params: params, filters: filters, **options)
       component.original_view_context = self
       render(component)
     end

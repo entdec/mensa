@@ -28,6 +28,9 @@ module Mensa
       normalized_config = config.to_h.deep_symbolize_keys
       @config = self.class.definition.merge(normalized_config)
       @params = (@config[:params].presence || {}).deep_symbolize_keys
+      # The page's starting filters travel inside the params, see start_filters
+      start_filters = @params.delete(Mensa::TableParams::FILTERS_KEY.to_sym)
+      @start_filters = start_filters.is_a?(Hash) ? start_filters : {}
       @config[:params] = @params
 
       # Hidden columns can come from browser state saved for different params,
@@ -43,6 +46,17 @@ module Mensa
           c.config[:visible] = false if c
         end
       end
+    end
+
+    # The filters the page starts it with (`table :orders, filters: {…}`),
+    # {column => {value:, operator:}}: the default view's filters, so they can
+    # be removed and reset returns to them. They travel to the endpoints
+    # inside its params, under Mensa::TableParams::FILTERS_KEY.
+    attr_reader :start_filters
+
+    # Its params as they're sent to its endpoints: with its starting filters
+    def endpoint_params
+      start_filters.present? ? params.merge(Mensa::TableParams::FILTERS_KEY.to_sym => start_filters) : params
     end
 
     # Its declared params (`param`) that are present, in the order declared
@@ -132,10 +146,10 @@ module Mensa
     def system_views
       @system_views ||= begin
         default_config = {name: I18n.t("mensa.views.default")}
-        views = config[:views]&.key?(:default) ? [] : [Mensa::SystemView.new(:default, config: default_config, table: self)]
+        views = config[:views]&.key?(:default) ? [] : [Mensa::SystemView.new(:default, config: with_start_filters(default_config), table: self)]
         views + (config[:views] || {}).keys.map do |view_name|
           view_config = config.dig(:views, view_name) || {}
-          view_config = default_config.merge(view_config.compact) if view_name == :default
+          view_config = with_start_filters(default_config.merge(view_config.compact)) if view_name == :default
           Mensa::SystemView.new(view_name, config: view_config, table: self)
         end
       end
@@ -231,7 +245,7 @@ module Mensa
       # FIXME: if someone doesn't use as: :mensa in the routes, it breaks
       path = original_view_context.mensa.table_path(name)
       query = {
-        params: user_params || params,
+        params: user_params || endpoint_params,
         filters: filters_param,
         query: current_query,
         order: order_hash(order),
@@ -250,7 +264,7 @@ module Mensa
     # Appends this table's params to a Mensa endpoint path, so the endpoint
     # can rebuild the table (see Mensa::TableParams).
     def path_with_params(path)
-      Mensa::TableParams.append_to(path, params)
+      Mensa::TableParams.append_to(path, endpoint_params)
     end
 
     # Key under which the browser persists this table's state (filters, order,
@@ -351,7 +365,7 @@ module Mensa
     def navigation_context
       context = {}
 
-      context[:params] = params if params.present?
+      context[:params] = endpoint_params if endpoint_params.present?
       context[:query] = current_query if config.key?(:query) && !current_query.nil?
       context[:order] = current_order if current_order.present?
       context[:filters] = config[:filters] if config[:filters].present?
@@ -381,6 +395,13 @@ module Mensa
     end
 
     private
+
+    # The default view's config with the starting filters added to its own
+    def with_start_filters(view_config)
+      return view_config if start_filters.empty?
+
+      view_config.merge(filters: (view_config[:filters] || {}).merge(start_filters))
+    end
 
     def filters_for(filters)
       (filters || {}).filter_map do |column_name, filter_config|

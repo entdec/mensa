@@ -15,6 +15,9 @@
 - A declared param present shows as a locked pill behind the eye button, with
   the view's filters: no remove button, never sent as a filter, kept when the
   filters are cleared. The icon is `param_pill_locked` in `config.icons`.
+- A page starts a table with filters people may remove with `filters:`
+  (`table :orders, filters: {anonymized: {value: true}}`): they're the
+  default view's filters, behind the eye button, and reset returns to them.
 
 ## 0.14.1 (2026-12-12)
 

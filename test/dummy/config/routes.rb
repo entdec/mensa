@@ -8,6 +8,7 @@ Rails.application.routes.draw do
   resources :slow_users, only: :index
   resources :headerless_users, only: :index
   resources :scoped_users, only: :index
+  resources :admin_users, only: :index
   resources :customer_users, only: :index
   resources :non_custom_view_users, only: :index
   resources :no_views_users, only: :index

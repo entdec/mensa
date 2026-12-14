@@ -9,8 +9,10 @@ module Mensa
       attr_reader :params
 
       # pane: true leaves room beside the rows for something drawn against
-      # them (a timeline), see the mensa:rows event
-      def initialize(table_name, params: {}, pane: false, **options)
+      # them (a timeline), see the mensa:rows event. filters: are the filters
+      # it starts with, the default view's (see Mensa::Base#start_filters).
+      def initialize(table_name, params: {}, filters: nil, pane: false, **options)
+        params = params.merge(Mensa::TableParams::FILTERS_KEY => filters.to_h.deep_stringify_keys) if filters.present?
         @params = params
         @pane = pane
         config = {params: params}

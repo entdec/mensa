@@ -1,5 +1,5 @@
 <% user = table.current_user %>
-<% exports = Mensa::Export.for_table(table.name, params: table.params).for_user(user).recent %>
+<% exports = Mensa::Export.for_table(table.name, params: table.endpoint_params).for_user(user).recent %>
 <dialog class="mensa-table__export-dialog" data-mensa-table-target="exportDialog" data-action="click->mensa-table#exportDialogBackdrop">
   <div class="mensa-table__export-dialog__panel">
     <header class="mensa-table__export-dialog__header">
@@ -11,7 +11,7 @@
 
     <div class="mensa-table__export-dialog__body">
       <div data-mensa-tour="export_list">
-        <%= render partial: "mensa/exports/list", locals: {table_name: table.name, user: user, table_params: table.params, exports: exports} %>
+        <%= render partial: "mensa/exports/list", locals: {table_name: table.name, user: user, table_params: table.endpoint_params, exports: exports} %>
       </div>
 
       <%# These controls belong to no form: form= names an element that doesn't

@@ -1148,6 +1148,27 @@ scope { policy_scope(Order).left_joins(:customer) }
 Custom views saved before the change don't have the new filter, so they'd show
 every location; add it to them, e.g. in a data migration.
 
+#### Starting filters
+
+A page can start a table with filters people may remove, with `filters:`, per
+column the `value` and, optionally, the `operator`:
+
+```erb
+<%= table :orders, filters: {anonymized: {value: true}} %>
+<%= table :users, params: {customer_id: @customer.id}, filters: {role: {operator: :is, value: "admin"}} %>
+```
+
+- They're the default view's filters, added to the ones it has itself (a
+  starting filter wins on the same column): pills behind the eye button,
+  which people can change or remove; while they're untouched there's nothing
+  to save or reset.
+- Removing one is remembered like any change to the filters, and reset
+  returns to them.
+- Other views don't get them.
+- A filter on a column that isn't there or can't be filtered is ignored.
+- They travel to Mensa's endpoints inside the table's params, under
+  `_filters`, which isn't in `params` inside the table.
+
 ### Batch actions
 
 A table with batch actions gets a checkbox per row and a bar with one button

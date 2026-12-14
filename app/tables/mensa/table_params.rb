@@ -7,6 +7,10 @@ module Mensa
   # Mensa::Base#path sends them, so normalizing through that query-string
   # round trip gives exactly the hash the controllers receive.
   module TableParams
+    # The key the page's starting filters (`table :orders, filters: {…}`)
+    # travel under inside the params, see Mensa::Base#start_filters
+    FILTERS_KEY = "_filters"
+
     module_function
 
     # Returns the params as a string-keyed hash with string values, or {} when
