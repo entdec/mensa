@@ -7,8 +7,8 @@
   back to the first page.
 - A table declares the params that are the context it's shown in with
   `param :customer_id` (a block narrows the relation, `label:` gives the value
-  for people, `title:` its name) instead of reading them in `scope`; `params_required true`
-  leaves it without rows when none is present. They narrow everything built
+  for people, `title:` its name) instead of reading them in `scope`;
+  `params_required true` leaves it without rows when none is present. They narrow everything built
   on the table's scope, also the endpoints of row actions, commands, rows and
   batch actions, so these can't reach records outside the context they're
   given. A param narrows, it doesn't authorize: params come from the browser,

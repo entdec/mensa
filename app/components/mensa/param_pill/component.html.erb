@@ -1,6 +1,6 @@
 <div class="mensa-filter-pill mensa-filter-pill--locked" data-view-filter="true" title="<%= param.title %>: <%= param.label %>">
   <span class="mensa-filter-pill__chip">
-    <i class="mensa-filter-pill__lock <%= Mensa.config.icons[:param_pill_locked] %>"></i>
+    <i class="mensa-filter-pill__lock <%= Mensa.config.icons[:param_pill_locked] %>" aria-hidden="true"></i>
     <span class="mensa-filter-pill__column"><%= param.title %></span>
     <span class="mensa-filter-pill__value"><%= param.label %></span>
   </span>

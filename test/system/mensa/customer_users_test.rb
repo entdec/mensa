@@ -59,7 +59,12 @@ class CustomerUsersTest < ApplicationSystemTestCase
     find("[data-mensa-table-target='eyeButton']").click
 
     assert_selector ".mensa-filter-pill--locked", text: @customer.name, wait: 3
+    chip_background = -> { page.evaluate_script("getComputedStyle(document.querySelector('.mensa-filter-pill--locked .mensa-filter-pill__chip')).backgroundColor") }
+    background = chip_background.call
     find(".mensa-filter-pill--locked").hover
+    # Hovering it changes nothing, whatever order the stylesheets come in
+    sleep 0.3 # its chip's transition
+    assert_equal background, chip_background.call
     assert_no_selector ".mensa-filter-pill--locked .mensa-filter-pill__remove"
     assert_selector "tbody tr", count: @customer.users.count
   end

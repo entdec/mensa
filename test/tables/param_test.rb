@@ -109,6 +109,7 @@ class ParamTest < ViewComponent::TestCase
     render_inline(Mensa::ParamPill::Component.new(param: t.context_params.sole))
 
     assert_selector ".mensa-filter-pill--locked .mensa-filter-pill__value", text: "ASML"
+    assert_selector ".mensa-filter-pill--locked i.mensa-filter-pill__lock[aria-hidden='true']"
     assert_equal 1, calls
   end
 

@@ -6,8 +6,9 @@
     @apply flex items-center gap-1 pl-2 pr-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 rounded-md cursor-pointer transition-all;
 }
 
-.mensa-filter-pill:hover .mensa-filter-pill__chip,
-.mensa-filter-pill:focus-within .mensa-filter-pill__chip {
+/* A locked pill (Mensa::ParamPill) has no remove button to make room for */
+.mensa-filter-pill:not(.mensa-filter-pill--locked):hover .mensa-filter-pill__chip,
+.mensa-filter-pill:not(.mensa-filter-pill--locked):focus-within .mensa-filter-pill__chip {
     @apply bg-gray-200 dark:bg-gray-600 rounded-r-none;
 }
 
