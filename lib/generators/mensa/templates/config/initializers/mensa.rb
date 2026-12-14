@@ -29,6 +29,7 @@ Mensa.setup do |config|
     control_bar_export: "fa-solid fa-file-export",
     empty_state_icon: "fa-solid fa-magnifying-glass",
     filter_pill_remove: "fa-solid fa-xmark",
+    param_pill_locked: "fa-solid fa-lock",
     filter_pill_list_search: "fa-solid fa-magnifying-glass",
     filter_pill_list_clear: "fa-solid fa-xmark",
     filter_value_selected: "fa-solid fa-check",

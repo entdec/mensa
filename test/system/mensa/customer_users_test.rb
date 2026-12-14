@@ -51,6 +51,34 @@ class CustomerUsersTest < ApplicationSystemTestCase
     assert_selector "tbody tr", count: @customer.users.where(role: "admin").count, wait: 3
   end
 
+  test "the customer's pill is behind the eye and can't be removed" do
+    visit customer_users_url(customer_id: @customer.id)
+    assert_selector "tbody tr", count: @customer.users.count, wait: 10
+    assert_no_selector ".mensa-filter-pill--locked"
+
+    find("[data-mensa-table-target='eyeButton']").click
+
+    assert_selector ".mensa-filter-pill--locked", text: @customer.name, wait: 3
+    find(".mensa-filter-pill--locked").hover
+    assert_no_selector ".mensa-filter-pill--locked .mensa-filter-pill__remove"
+    assert_selector "tbody tr", count: @customer.users.count
+  end
+
+  test "clearing filters keeps the customer" do
+    visit customer_users_url(customer_id: @customer.id)
+    assert_selector "tbody tr", wait: 10
+
+    find(".mensa-table__search-bar__input").click
+    find("[data-filter-column-name='role']", wait: 3).click
+    find("[data-mensa-add-filter-target='valueOption'][data-value='admin']", wait: 3).click
+    assert_selector "tbody tr", count: @customer.users.where(role: "admin").count, wait: 3
+
+    find("[data-action='mensa-table#cancelFiltersAndSearch']", match: :first, wait: 3).click
+
+    assert_selector "tbody tr", count: @customer.users.count, wait: 5
+    assert_no_selector "tbody", text: users(:sap_user).last_name
+  end
+
   test "exports all rows of a table that needs params" do
     export = create_export(scope: "all")
 

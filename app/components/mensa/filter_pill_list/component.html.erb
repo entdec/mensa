@@ -12,6 +12,7 @@
      data-mensa-filter-pill-list-mensa-filter-pill-outlet="#mensa-filter-pill-list-<%= table.table_id %> .mensa-filter-pill"
      data-mensa-filter-pill-list-mensa-add-filter-outlet="#mensa-filter-pill-list-<%= table.table_id %> [data-controller=mensa-add-filter]">
   <div class="mensa-table__search-bar__pills-area">
+    <%= render Mensa::ParamPill::Component.with_collection(table.context_params) %>
     <%= render Mensa::FilterPill::Component.with_collection(table.active_filters) %>
     <% if has_filterable_columns %>
       <%= render Mensa::AddFilter::Component.new(table: table) %>

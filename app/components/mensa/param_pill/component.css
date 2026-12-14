@@ -1,0 +1,11 @@
+.mensa-filter-pill--locked .mensa-filter-pill__chip {
+    @apply cursor-default;
+}
+
+.mensa-filter-pill--locked:hover .mensa-filter-pill__chip {
+    @apply bg-gray-100 dark:bg-gray-700 rounded-md;
+}
+
+.mensa-filter-pill__lock {
+    @apply text-gray-400 text-[0.65rem];
+}

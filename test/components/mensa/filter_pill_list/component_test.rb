@@ -26,6 +26,37 @@ class FilterPillListComponentTest < ViewComponent::TestCase
     end
   end
 
+  class RolesParamTable < Mensa::Base
+    model User
+
+    param :roles do |roles|
+      where(role: roles)
+    end
+
+    column(:first_name)
+
+    scope { User.all }
+  end
+
+  test "a context param shows as a locked pill" do
+    table = CustomerUsersTable.new(params: {customer_id: customers(:asml).id})
+
+    render_inline(Mensa::FilterPillList::Component.new(table: table))
+
+    assert_selector ".mensa-filter-pill--locked[data-view-filter='true']", text: "ASML"
+    assert_no_selector ".mensa-filter-pill--locked .mensa-filter-pill__remove"
+    assert_no_selector ".mensa-filter-pill--locked[data-controller]"
+    assert_no_selector ".mensa-filter-pill--locked [data-action]"
+  end
+
+  test "an array param's pill lists its values" do
+    table = RolesParamTable.new(params: {roles: ["admin", "guest"]})
+
+    render_inline(Mensa::FilterPillList::Component.new(table: table))
+
+    assert_selector ".mensa-filter-pill--locked .mensa-filter-pill__value", text: "admin, guest"
+  end
+
   test "renders search and filter placeholder when filterable columns exist" do
     table = TestTable.new({})
 

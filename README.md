@@ -1084,6 +1084,10 @@ end
   trees, previous/next, exports, the verifier, and the endpoints of row actions,
   commands, rows and batch actions, which can't reach records outside the
   context.
+- Each declared param present shows as a locked pill (a lock, the attribute's
+  name and the label) behind the eye button, with the filters of the view. It
+  can't be edited or removed, isn't sent as a filter, and stays when the
+  filters are cleared. Its icon is `param_pill_locked` in `config.icons`.
 - Undeclared params keep working as before: they're in `params`, and `scope`
   can read them.
 
