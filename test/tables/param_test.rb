@@ -11,7 +11,27 @@ class ParamUsersTable < Mensa::Base
     joins(:customer).where(customers: {name: name})
   end
 
+  param :admin do |admin|
+    ActiveModel::Type::Boolean.new.cast(admin) ? where(role: "admin") : where.not(role: "admin")
+  end
+  param :customer, title: "Klant", label: ->(id) { Customer.find(id).name } do |id|
+    where(customer_id: id)
+  end
+  param :client, title: -> { "#{name.to_s.humanize} client" }
+
   column :email
+end
+
+# A table's scope that isn't a relation
+class ArrayParamUsersTable < Mensa::Base
+  model User
+
+  param :customer_id
+  params_required true
+
+  column :email
+
+  scope { User.all.to_a }
 end
 
 # A table's definition isn't inherited, so this one declares its param again
@@ -71,6 +91,46 @@ class ParamTest < ViewComponent::TestCase
 
     param = table(ParamUsersTable, roles: ["admin", "guest"]).context_params.sole
     assert_equal "admin, guest", param.label
+  end
+
+  test "a param's title: as given, a string as is, a proc run in the table" do
+    assert_equal "Klant", table(ParamUsersTable, customer: customers(:asml).id).context_params.sole.title
+    assert_equal "Param users client", table(ParamUsersTable, client: "1").context_params.sole.title
+  end
+
+  test "its pill works its label out once" do
+    calls = 0
+    t = table(ParamUsersTable, customer_name: "ASML")
+    t.config[:context_params] = t.config[:context_params].merge(customer_name: {label: ->(name) {
+      calls += 1
+      name
+    }})
+
+    render_inline(Mensa::ParamPill::Component.new(param: t.context_params.sole))
+
+    assert_selector ".mensa-filter-pill--locked .mensa-filter-pill__value", text: "ASML"
+    assert_equal 1, calls
+  end
+
+  test "a false param is present, as false or as the \"false\" the endpoints receive" do
+    not_admins = User.where.not(role: "admin").count
+
+    [false, "false"].each do |value|
+      t = table(ParamUsersTable, admin: value)
+
+      assert_equal [:admin], t.context_params.map(&:name), value.inspect
+      assert_equal not_admins, t.pagy_details.count, value.inspect
+    end
+  end
+
+  test "a blank param isn't present" do
+    [nil, "", []].each do |value|
+      assert_empty table(ParamUsersTable, admin: value).context_params, value.inspect
+    end
+  end
+
+  test "params_required with a scope that isn't a relation" do
+    assert_equal [], table(ArrayParamUsersTable).context_scope
   end
 
   test "context narrows navigation and record lookup" do

@@ -1083,9 +1083,16 @@ end
   `scope`, with the value and all of the table's params.
 - `label:` turns the value into what people read (the customer's name rather
   than its id); it runs in the table, with the value. Without it the value is
-  shown as it is, an array's values separated by commas.
+  shown as it is, an array's values separated by commas. It runs once per
+  render of the pill.
+- `title:` is the param's name in its pill, a string or a proc run in the
+  table (`param :screening_profile_id, title: -> { t(".profile") }`). Without
+  it that's the model's attribute name, else the param's name humanized.
+- A param is present unless it's `nil`, a blank string or an empty array, so
+  `false` narrows the table too (the endpoints receive it as `"false"`).
 - `params_required true`: when none of the declared params is present, the
-  table has no rows. Without it the table shows all of its scope.
+  table has no rows (an empty array for a `scope` that isn't a relation).
+  Without it the table shows all of its scope.
 - The params are applied to the table's `scope` (also one a table defines with
   `def scope`), so everything built on it is narrowed: filters, search, counts,
   trees, previous/next, exports, the verifier, and the endpoints of row actions,

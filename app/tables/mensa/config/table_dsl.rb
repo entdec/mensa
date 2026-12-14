@@ -60,14 +60,15 @@ module Mensa::Config
     # A param that's the context the table is shown in, see Mensa::Param:
     #
     #   param :customer_id, label: ->(id) { Customer.find(id).name }
+    #   param :screening_profile_id, title: -> { t(".profile") }
     #   param :roles do |roles, params|
     #     where(role: roles)
     #   end
     #
     # Under context_params, as params has the values the table is given
-    def param(name, label: nil, &block)
+    def param(name, title: nil, label: nil, &block)
       config[:context_params] ||= {}
-      config[:context_params][name.to_sym] = {label:, block:}
+      config[:context_params][name.to_sym] = {title:, label:, block:}
     end
 
     option :column, dsl_hash: Mensa::Config::ColumnDsl

@@ -62,18 +62,20 @@ module Mensa
     # Its declared params (`param`) that are present, in the order declared
     def context_params
       @context_params ||= (config[:context_params] || {}).filter_map do |param_name, param_config|
-        next unless params[param_name].present?
+        next unless Mensa::Param.present?(params[param_name])
 
         Mensa::Param.new(name: param_name, value: params[param_name], config: param_config, table: self)
       end
     end
 
     # The scope narrowed by its context params, what everything the table
-    # shows or reaches is built on; none with `params_required` and none of
-    # its declared params present. Calls scope, which a table can override.
+    # shows or reaches is built on; none (an empty array for a scope that
+    # isn't a relation) with `params_required` and none of its declared params
+    # present. Calls scope, which a table can override.
     def context_scope
       @context_scope ||= if config[:params_required] && context_params.empty?
-        scope.none
+        relation = scope
+        relation.respond_to?(:none) ? relation.none : []
       else
         context_params.inject(scope) { |relation, param| param.apply(relation) }
       end
