@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.0 (2026-12-15)
+
 - A page past the last one (remembered from another record, say) shows the
   last page instead of an empty table; an uncounted table past its rows goes
   back to the first page.
