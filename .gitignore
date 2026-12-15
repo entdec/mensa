@@ -26,3 +26,6 @@ todo.md
 
 .devcontainer/.env
 .devcontainer/de-host/
+
+# Design docs and plans, not committed
+/docs/plans/
