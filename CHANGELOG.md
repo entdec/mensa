@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.1 (2026-12-16)
+
 - A sheet loading JSON lines whose stream ends with fewer rows than its
   `total` said says the rows couldn't be loaded, as when the load breaks off,
   rather than taking the rows that came for the whole sheet (a proxy or the
