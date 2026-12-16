@@ -14,7 +14,8 @@
 # ?short=N sends row N one value short.
 # ?lines=1 sends them as JSON lines (application/x-ndjson): {"total": N} first, then
 # lines of ?line= rows (default 100) with their errors, ?slow=1 waiting 0.2 s
-# before each line after the first and ?fail_after=N breaking off after N lines.
+# before each line after the first and ?fail_after=N breaking off after N lines;
+# ?total=N announces N rows whatever is sent.
 # ?odd=1 adds lines with neither rows nor a total (another key, a total of null), which are skipped.
 # ?changes=1 makes the sheet submit only what changed (every row has an id then),
 # read back with Mensa::Sheet.parse_changes and shown as it was read.
@@ -82,7 +83,7 @@ class SheetsController < ApplicationController
     headers["X-Accel-Buffering"] = "no"
     headers.delete("Content-Length")
     self.response_body = Enumerator.new do |out|
-      out << {total: rows.size}.to_json + "\n"
+      out << {total: params[:total].presence&.to_i || rows.size}.to_json + "\n"
       out << {total: nil}.to_json + "\n" if odd
       rows.each_slice(size).with_index do |slice, index|
         if fail_after && index >= fail_after

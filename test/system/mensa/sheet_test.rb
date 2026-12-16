@@ -1685,6 +1685,24 @@ class SheetTest < ApplicationSystemTestCase
     assert_equal "", input_value
   end
 
+  test "a load ending before the rows announced counts as broken off" do
+    visit sheet_url(url: 1, lines: 1, rows: 1, total: 2)
+
+    assert_selector ".mensa-sheet [role='alert']", text: "The rows couldn't be loaded"
+    assert_cell 0, 0, "Question 1"
+    assert_equal false, evaluate_script("document.querySelector('mensa-sheet').loading")
+    assert_equal "", input_value
+  end
+
+  test "a load with more rows than announced finishes" do
+    visit sheet_url(url: 1, lines: 1, rows: 2, total: 1)
+
+    assert_no_selector ".mensa-sheet [role='alert']"
+    assert_no_selector ".mensa-sheet__progress"
+    assert_cell 1, 0, "Question 2"
+    assert_not_equal "", input_value
+  end
+
   test "a load failing partway with changes keeps the loaded rows editable and saved" do
     visit sheet_url(url: 1, lines: 1, rows: 3000, fail_after: 2, changes: 1)
 

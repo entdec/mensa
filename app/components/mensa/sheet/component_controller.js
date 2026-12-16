@@ -150,9 +150,10 @@ export default class SheetComponentController extends ApplicationController {
     // goes, the empty row below the last shows, filters and sorting come on
     // (and filter_errors applies, once a cell being typed in is closed), the
     // whole sheet is written to the input and mensa:sheet-loaded is sent. A
-    // load that fails partway says so under the rows that came, which stay:
-    // changes to them can be saved, the whole sheet's input stays empty, and
-    // filters and sorting stay off (an order of some of the rows is no order).
+    // load that fails partway (also one ending with fewer rows than its
+    // total) says so under the rows that came, which stay: changes to them
+    // can be saved, the whole sheet's input stays empty, and filters and
+    // sorting stay off (an order of some of the rows is no order).
     async loadLines(response, fetching) {
         let total = null;
         let model = null;
@@ -176,6 +177,9 @@ export default class SheetComponentController extends ApplicationController {
                 this.startLines(model, line.errors, total);
             }
             if (fetching.signal.aborted) return;
+            // A stream that ends before the rows it announced was broken off, also when it closed as it should
+            // (a proxy or the app ending it after an error): the rows that came aren't the sheet
+            if (total !== null && this.received < total) throw new Error(`${this.received} of ${total} rows arrived`);
             if (!model) this.startLines(SheetModel.fromCompact(this.modelOptions({ columns: this.config.columns || [], rows: [] })), null, total);
         } catch (error) {
             if (error.name === "AbortError" || fetching.signal.aborted) return;

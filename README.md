@@ -696,7 +696,9 @@ the form submits. The options:
   submitted, `Mensa::Sheet.parse` raises `Invalid`.
   The URL may answer with JSON lines instead (a `Content-Type` with
   `ndjson`, such as `application/x-ndjson`), which the sheet reads as they
-  arrive: an optional first line `{"total": 400000}`, then lines
+  arrive: an optional first line `{"total": 400000}` (the number of rows
+  that follow, counted in the transaction that reads them: a stream ending
+  with fewer broke off), then lines
   `{"rows": [[id, value, …], …], "errors": {…}}` (`errors` optional per line,
   for that line's rows); a line with neither `rows` nor a numeric `total`
   (another key, `{"total": null}`) is skipped, a line that isn't JSON fails
@@ -717,7 +719,8 @@ the form submits. The options:
   last isn't shown, and a paste past the rows loaded is cut off there (what
   didn't fit is said). With `submit: :changes` a save sends the changes made
   so far; with the whole sheet the input stays empty until the last row is in,
-  so an early save is refused by `parse`. A load that breaks off partway says
+  so an early save is refused by `parse`. A load that breaks off partway, or
+  ends with fewer rows than its `total`, says
   the rows couldn't be loaded, under the rows that came: they stay, can be
   edited and, with `submit: :changes`, saved; the whole sheet's input stays
   empty, and filters and sorting stay off (sorting some of the rows would
